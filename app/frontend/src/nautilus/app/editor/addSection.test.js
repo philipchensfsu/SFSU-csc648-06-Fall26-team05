@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missingSections, withSection } from "./addSection";
+import { missingSections, withSection, withoutSection } from "./addSection";
 
 const section = (id) => ({ id, title: id, html: "<p>Text.</p>" });
 
@@ -34,5 +34,17 @@ describe("withSection", () => {
     expect(withSection([section("goals")], "problem").map((s) => s.id)).toEqual(["problem", "goals"]);
     expect(withSection([section("goals")], "open_questions").map((s) => s.id)).toEqual(["goals", "open_questions"]);
     expect(withSection([], "risks").map((s) => s.id)).toEqual(["risks"]);
+  });
+});
+
+describe("withoutSection", () => {
+  it("drops only the section asked for and keeps the order", () => {
+    const sections = [section("problem"), section("goals"), section("risks")];
+    expect(withoutSection(sections, "goals").map((s) => s.id)).toEqual(["problem", "risks"]);
+    expect(withoutSection(sections, "open_questions")).toEqual(sections);
+  });
+
+  it("can leave no sections", () => {
+    expect(withoutSection([section("goals")], "goals")).toEqual([]);
   });
 });
