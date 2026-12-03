@@ -294,16 +294,22 @@ def build_prompt(
 
 
 def merge_section(document: dict, section: dict) -> dict:
-    """The document with this section replaced, or inserted in the standard
-    order if it was missing. Every other section is kept exactly."""
+    """The document with this standard section replaced in place, or, if it
+    was missing, inserted before the first standard section that comes after
+    it. Every other section, custom ones included, is kept exactly where it is."""
     order = section_types()
     section_type = section["attrs"]["type"]
-    others = [
-        s for s in document.get("content", []) if s["attrs"]["type"] != section_type
-    ]
-    merged = others + [section]
-    merged.sort(key=lambda s: order.index(s["attrs"]["type"]))
-    return {**document, "content": merged}
+    content = list(document.get("content", []))
+    types = [s["attrs"]["type"] for s in content]
+    if section_type in types:
+        content[types.index(section_type)] = section
+        return {**document, "content": content}
+    rank = order.index(section_type)
+    at = next(
+        (i for i, t in enumerate(types) if t in order and order.index(t) > rank),
+        len(content),
+    )
+    return {**document, "content": content[:at] + [section] + content[at:]}
 
 
 def _saved_document(user_client, prd_id: str) -> dict:
