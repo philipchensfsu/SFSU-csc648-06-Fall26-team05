@@ -1035,7 +1035,27 @@ Nautilus.
 
 Not on `develop` yet. Shapes can still change in review; each PR updates its entry here.
 
-None right now.
+### Custom sections (PR: custom sections backend)
+
+A PRD may hold sections a person names, besides the nine standard ones. The editor UI for them comes in a later PR.
+
+- **In the document** (`content_json`): a custom section is
+  `{ "type": "section", "attrs": { "type": "custom_1a2b3c4d", "title": "Rollout Plan" }, "content": [ … ] }`.
+  - `attrs.type` is `custom_` plus 8 random lowercase hex digits, made once when the section is added and never
+    changed, so comments stay attached when it's renamed. `attrs.title` is its name: 1–80 characters, one line, no
+    leading or trailing spaces. Only custom sections have a title; standard ones leave it out (or `null`).
+  - They can go anywhere among the standard sections, which keep the standard order. At most 20 per PRD; each
+    type at most once.
+  - A save with a bad custom section is a 422 like any invalid document. `content_text` labels it with its title.
+- **Comments and review decisions** (`POST /api/prds/{id}/comments`, `PUT …/reviews/{round_id}/decision`):
+  `section_type` may also be a custom section's type, if that section is in the version you're commenting on
+  (otherwise 422 `validation_error`). Comments on a section that was later removed stay readable.
+- **Events and notifications:** `comment_added`, `mentioned` and `changes_requested` payloads add
+  `section_title` (the custom section's name at the time) when `section_type` is a custom one. Show it instead of
+  the type.
+- **AI:** not yet. AI section edits (`POST /api/prds/{id}/ai-edit`) refuse a custom section with 422
+  `validation_error`. Chat revisions and review suggestions leave custom sections exactly as they are, and the
+  discussion summary can't point a requested change at one.
 
 ## Changes from the integration guide
 
