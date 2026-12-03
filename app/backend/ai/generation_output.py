@@ -3,7 +3,7 @@
 A generated document must pass every saved-document rule in prd_document.py
 and also the stricter rules in the shared spec's "generation" block:
 
-- all nine sections, in standard order;
+- all nine sections, in standard order, and no custom sections;
 - no ai_generated marks: the model cannot set provenance, so the backend adds
   the mark only after validation;
 - no assumption marks: only people (and the one-time v1 conversion) add them;
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from prd_document import (
     DocumentError,
+    is_custom_section_type,
     iter_marks,
     load_spec,
     plain_text,
@@ -55,6 +56,15 @@ def validate_generated_document(document) -> list[DocumentError]:
     forbidden = set(generation["forbid_marks"]["values"])
     for index, section in enumerate(sections):
         path = f"/content/{index}"
+        if is_custom_section_type(section_type_of(section)):
+            errors.append(
+                DocumentError(
+                    "custom_section_not_allowed",
+                    path,
+                    "Generated output holds only the nine standard sections.",
+                )
+            )
+            continue
         for mark_path, mark_type in iter_marks(section, path):
             if mark_type in forbidden:
                 errors.append(

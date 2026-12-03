@@ -35,8 +35,10 @@ from prd_document_spec import (
     SPEC_PATH,
     DocumentError,
     InvalidDocument,
+    is_custom_section_type,
     limit as _limit,
     load_spec,
+    section_label,
     section_title,
     section_type_of,
     section_types,
@@ -49,10 +51,12 @@ __all__ = [
     "DocumentError",
     "InvalidDocument",
     "derive_content_text",
+    "is_custom_section_type",
     "iter_marks",
     "load_spec",
     "main",
     "plain_text",
+    "section_label",
     "section_title",
     "section_type_of",
     "section_types",
@@ -100,7 +104,7 @@ def derive_content_text(document) -> str:
     # Like the validator, a missing "content" is an empty document: TipTap's
     # getJSON() leaves it out of an empty doc.
     for section in document.get("content", []):
-        lines = [section_title(section["attrs"]["type"])]
+        lines = [section_label(section)]
         for block in section["content"]:
             lines.extend(block_lines(block))
         parts.append("\n".join(lines))

@@ -46,6 +46,7 @@ DOCUMENT_CODES = {
     "duplicate_mark",
     "duplicate_section",
     "section_order",
+    "too_many_custom_sections",
     "too_many_errors",
 }
 # Covered by the generated documents below rather than by fixture files.
@@ -150,7 +151,15 @@ def test_validation_never_changes_its_input(path):
 def test_spec_is_internally_consistent():
     spec = load_spec()
     statuses = {"agreed", "proposed", "reserved"}
-    kinds = {"section_type", "integer", "enum", "uuid", "href", "colwidth"}
+    kinds = {
+        "section_type",
+        "section_title",
+        "integer",
+        "enum",
+        "uuid",
+        "href",
+        "colwidth",
+    }
     for name, node in spec["nodes"].items():
         assert node["status"] in statuses, name
         for child in node.get("content", []):
@@ -488,3 +497,96 @@ def test_a_doc_without_content_is_an_empty_document():
     # round-trip comparison would fail on a document that hasn't changed.
     assert validate_document({"type": "doc"}) == []
     assert derive_content_text({"type": "doc"}) == ""
+
+
+# --- custom sections --------------------------------------------------------
+
+
+def custom(title, section="custom_1a2b3c4d"):
+    document = doc(paragraph("Text."), section=section)
+    document["content"][0]["attrs"]["title"] = title
+    return document
+
+
+@pytest.mark.parametrize(
+    "title, ok",
+    [
+        ("Rollout Plan", True),
+        ("x" * 80, True),
+        ("Ünïcode ✓", True),
+        ("x" * 81, False),
+        ("", False),
+        (" Budget", False),
+        ("Budget ", False),
+        ("Two\nlines", False),
+        ("Tab\there", False),
+        (42, False),
+    ],
+)
+def test_custom_section_title_shape(title, ok):
+    errors = codes(validate_document(custom(title)))
+    expected = (
+        [] if ok else [{"code": "invalid_attr", "path": "/content/0/attrs/title"}]
+    )
+    assert errors == expected
+
+
+@pytest.mark.parametrize(
+    "section_type, ok",
+    [
+        ("custom_00000000", True),
+        ("custom_abcdef12", True),
+        ("custom_abcdef1", False),
+        ("custom_abcdef123", False),
+        ("custom_abcdefgh", False),
+        ("Custom_abcdef12", False),
+        ("custom-abcdef12", False),
+    ],
+)
+def test_custom_section_type_shape(section_type, ok):
+    errors = codes(validate_document(custom("Budget", section_type)))
+    expected = [] if ok else [{"code": "invalid_attr", "path": "/content/0/attrs/type"}]
+    assert errors == expected
+
+
+def test_a_null_title_on_a_standard_section_is_absent():
+    # TipTap writes attribute defaults, so a standard section may say title: null.
+    assert validate_document(custom(None, "goals")) == []
+
+
+def test_custom_sections_dont_affect_the_standard_order():
+    def section(section_type, title=None):
+        node = doc(paragraph("x"), section=section_type)["content"][0]
+        if title:
+            node["attrs"]["title"] = title
+        return node
+
+    in_order = {
+        "type": "doc",
+        "content": [
+            section("risks"),
+            section("custom_1a2b3c4d", "Budget"),
+            section("open_questions"),
+        ],
+    }
+    assert validate_document(in_order) == []
+    out_of_order = {
+        "type": "doc",
+        "content": [
+            section("risks"),
+            section("custom_1a2b3c4d", "Budget"),
+            section("goals"),
+        ],
+    }
+    assert codes(validate_document(out_of_order)) == [
+        {"code": "section_order", "path": "/content/2"}
+    ]
+
+
+def test_twenty_custom_sections_are_allowed():
+    content = []
+    for i in range(20):
+        node = doc(paragraph("x"), section=f"custom_{i:08x}")["content"][0]
+        node["attrs"]["title"] = f"Section {i}"
+        content.append(node)
+    assert validate_document({"type": "doc", "content": content}) == []

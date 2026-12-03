@@ -1,0 +1,120 @@
+{
+  "description": "Custom sections (proposed): type custom_ plus 8 lowercase hex digits and a title; they may sit anywhere among the standard sections, which keep the standard order. Generation never produces them.",
+  "document": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "section",
+        "attrs": {
+          "type": "custom_1a2b3c4d",
+          "title": "Background"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Campus parking is full by 9am."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "attrs": {
+          "type": "problem"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Students drive to campus."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "attrs": {
+          "type": "custom_00ff00ff",
+          "title": "Rollout Plan"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Pilot in one lot first."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "attrs": {
+          "type": "risks"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Low uptake."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "document_errors": [],
+    "generation_errors": [
+      {
+        "code": "missing_section",
+        "path": "/content"
+      },
+      {
+        "code": "missing_section",
+        "path": "/content"
+      },
+      {
+        "code": "missing_section",
+        "path": "/content"
+      },
+      {
+        "code": "missing_section",
+        "path": "/content"
+      },
+      {
+        "code": "missing_section",
+        "path": "/content"
+      },
+      {
+        "code": "missing_section",
+        "path": "/content"
+      },
+      {
+        "code": "missing_section",
+        "path": "/content"
+      },
+      {
+        "code": "custom_section_not_allowed",
+        "path": "/content/0"
+      },
+      {
+        "code": "custom_section_not_allowed",
+        "path": "/content/2"
+      }
+    ],
+    "content_text": "Background\nCampus parking is full by 9am.\n\nProblem Statement\nStudents drive to campus.\n\nRollout Plan\nPilot in one lot first.\n\nRisks\nLow uptake."
+  }
+}
