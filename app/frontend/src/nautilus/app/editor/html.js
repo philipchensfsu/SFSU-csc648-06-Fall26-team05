@@ -3,7 +3,7 @@
 // anything the format doesn't allow (scripts, images, styles, event
 // handlers, unsafe links) is gone before it's shown or saved.
 import { generateHTML, generateJSON } from "@tiptap/html";
-import { sectionExtensions, toSavedDocument } from "./schema";
+import { isCustomSectionType, sectionExtensions, toSavedDocument } from "./schema";
 
 const EXTENSIONS = sectionExtensions();
 const cache = new Map();
@@ -51,7 +51,7 @@ export function sectionsToDocument(sections) {
       const { content } = generateJSON(section.html ?? "", EXTENSIONS);
       return {
         type: "section",
-        attrs: { type: section.id },
+        attrs: isCustomSectionType(section.id) ? { type: section.id, title: section.title } : { type: section.id },
         content: content?.length ? content : [{ type: "paragraph" }],
       };
     }),
