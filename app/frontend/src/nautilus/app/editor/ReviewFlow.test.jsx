@@ -487,7 +487,10 @@ describe("managing reviewers on an open round", () => {
     await show({ detail: managing, userId: "alice", onReplaceReviewer: vi.fn(), onRemoveReviewer, onRetryDetail });
     await click(rowOf("Erin Engineer").querySelector("button.nw-btn-danger-outline"));
     expect(rowOf("Erin Engineer").textContent).toContain("Remove Erin Engineer from this round?");
-    const confirm = buttonNamed("Remove");
+    // Sections have Remove buttons too, so look inside the reviewer's row.
+    const confirm = [...rowOf("Erin Engineer").querySelectorAll("button")].find(
+      (button) => button.textContent.trim() === "Remove",
+    );
     // A double click sends one request.
     await act(async () => {
       confirm.click();

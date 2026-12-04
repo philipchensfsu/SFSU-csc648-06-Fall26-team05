@@ -225,3 +225,42 @@ describe("EditorPage adding a section", () => {
     expect(buttonNamed("Add section")).toBeUndefined();
   });
 });
+
+describe("EditorPage removing a section", () => {
+  const headings = () => [...host.querySelectorAll(".ne-section-title")].map((h) => h.textContent);
+  const removeButton = (title) => host.querySelector(`button[aria-label="Remove ${title}"]`);
+  const twoSections = {
+    ...prd,
+    sections: [...prd.sections, { id: "risks", title: "Risks", html: "<p>Rain.</p>" }],
+  };
+
+  it("isn't offered to someone who can't edit", async () => {
+    await show({ detail: viewer, prd: twoSections });
+    expect(removeButton("Risks")).toBeNull();
+  });
+
+  it("asks first and keeps the section on Cancel", async () => {
+    await show({ detail: allowed, prd: twoSections });
+    await act(async () => removeButton("Risks").click());
+    expect(host.querySelector("dialog[open]").textContent).toContain("Remove this section?");
+    await act(async () => buttonNamed("Cancel").click());
+    expect(headings()).toEqual(["Problem", "Risks"]);
+  });
+
+  it("removes the section, offers it again under Add section and saves without it", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    await show({ detail: allowed, prd: twoSections, onSave });
+    await act(async () => removeButton("Risks").click());
+    await act(async () => buttonNamed("Remove section").click());
+    expect(headings()).toEqual(["Problem"]);
+
+    await act(async () => buttonNamed("Add section").click());
+    const options = [...host.querySelector("dialog select").options].map((option) => option.textContent);
+    expect(options).toContain("Risks");
+    await act(async () => buttonNamed("Cancel").click());
+
+    await act(async () => buttonNamed("Save").click());
+    const saved = onSave.mock.calls[0][0].contentJson.content.map((section) => section.attrs.type);
+    expect(saved).toEqual(["problem"]);
+  });
+});

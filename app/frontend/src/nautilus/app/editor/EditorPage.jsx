@@ -13,9 +13,10 @@ import { ReapprovalDialog } from "./ReapprovalDialog";
 import { ApprovalsCard, YourReviewCard } from "./ReviewPanel";
 import { SubmitReviewDialog } from "./SubmitReviewDialog";
 import { AddSectionDialog } from "./AddSectionDialog";
-import { missingSections, withSection } from "./addSection";
+import { missingSections, withSection, withoutSection } from "./addSection";
+import { RemoveSectionDialog } from "./RemoveSectionDialog";
 import { approvalProgress, editedWhen, formatDate } from "../format";
-import { IconClock, IconPencil, IconPeople, IconPlus, IconX } from "../icons";
+import { IconClock, IconPencil, IconPeople, IconPlus, IconTrash, IconX } from "../icons";
 import { Alert, MenuButton, Modal, StatusChip } from "../ui";
 import { IconBack, IconChat, IconCheck, IconDownload, IconSparkle } from "./editorIcons";
 import { depthOf } from "../prdUrl";
@@ -285,6 +286,8 @@ function EditorPage({
   // The navigation waiting on "Leave without saving?".
   const [leaving, setLeaving] = useState(null);
   const [addingSection, setAddingSection] = useState(false);
+  // The section waiting on "Remove this section?".
+  const [removing, setRemoving] = useState(null);
   const [currentId, setCurrentId] = useState(() => prd.sections?.[0]?.id ?? null);
   const editable = useRef(null);
   const docRef = useRef(null);
@@ -521,6 +524,12 @@ function EditorPage({
     setDoc((current) => ({ ...current, sections: withSection(current.sections, type) }));
     setAddingSection(false);
     startEdit(type);
+  }
+
+  // Takes a section out of the document; it leaves the PRD with Save.
+  function removeSection(id) {
+    setDoc((current) => ({ ...current, sections: withoutSection(current.sections, id) }));
+    setRemoving(null);
   }
 
   function startDetails() {
@@ -1456,6 +1465,17 @@ function EditorPage({
                         Edit
                       </button>
                     ) : null}
+                    {canEdit && !isEditing ? (
+                      <button
+                        type="button"
+                        className="ne-edit-btn ne-remove-btn"
+                        aria-label={`Remove ${section.title}`}
+                        onClick={() => setRemoving(section)}
+                      >
+                        <IconTrash size={15} />
+                        Remove
+                      </button>
+                    ) : null}
                   </div>
                   {body}
                 </section>
@@ -1713,6 +1733,12 @@ function EditorPage({
         missing={missing}
         onAdd={addSection}
         onClose={() => setAddingSection(false)}
+      />
+
+      <RemoveSectionDialog
+        section={removing}
+        onRemove={() => removeSection(removing.id)}
+        onClose={() => setRemoving(null)}
       />
 
       <LeaveDialog
