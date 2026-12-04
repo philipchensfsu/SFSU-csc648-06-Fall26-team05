@@ -266,6 +266,8 @@ def test_out_of_scope_requests_get_no_proposal(verdict, kind):
         (lambda u: setattr(u, "approved_not_owner", True), {}, 403, "owner_required"),
         (lambda u: None, {"revision": 3}, 409, "stale_revision"),
         (lambda u: None, {"section": "appendix"}, 422, "validation_error"),
+        # AI edits of custom sections come later.
+        (lambda u: None, {"section": "custom_1a2b3c4d"}, 422, "validation_error"),
         (
             lambda u: u.tables["prd"][0].update(
                 content_json={"sections": []}, doc_schema_version=1
@@ -534,3 +536,52 @@ def test_route_validates_the_body(api, body):
     client, user = api
     r = client.post(f"/api/prds/{PRD}/ai-edit", json=body)
     assert r.status_code == 422 and user.calls == []
+
+
+# --- merging with custom sections ------------------------------------------------
+
+
+def _custom(section_type, title):
+    return {
+        "type": "section",
+        "attrs": {"type": section_type, "title": title},
+        "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": title}]}
+        ],
+    }
+
+
+def test_merge_keeps_custom_sections_where_they_are():
+    background = _custom("custom_1a2b3c4d", "Background")
+    rollout = _custom("custom_00ff00ff", "Rollout Plan")
+    content = list(DOC["content"])
+    document = {**DOC, "content": [background] + content[:2] + [rollout] + content[2:]}
+    merged = section_edit.merge_section(document, NEW_GOALS)
+    types = [s["attrs"]["type"] for s in merged["content"]]
+    assert types == [s["attrs"]["type"] for s in document["content"]]
+    assert merged["content"][2] == NEW_GOALS
+    assert merged["content"][0] == background and merged["content"][3] == rollout
+
+
+def test_merge_inserts_a_missing_section_before_the_next_standard_one():
+    rollout = _custom("custom_00ff00ff", "Rollout Plan")
+    problem, risks = (
+        next(s for s in DOC["content"] if s["attrs"]["type"] == t)
+        for t in ("problem", "risks")
+    )
+    document = {**DOC, "content": [problem, rollout, risks]}
+    merged = section_edit.merge_section(document, NEW_GOALS)
+    assert [s["attrs"]["type"] for s in merged["content"]] == [
+        "problem",
+        "custom_00ff00ff",
+        "goals",
+        "risks",
+    ]
+    at_end = section_edit.merge_section(
+        {**DOC, "content": [problem, rollout]}, NEW_GOALS
+    )
+    assert [s["attrs"]["type"] for s in at_end["content"]] == [
+        "problem",
+        "custom_00ff00ff",
+        "goals",
+    ]

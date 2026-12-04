@@ -9,7 +9,7 @@ a sentence, so a new event type never breaks the feed.
 
 from __future__ import annotations
 
-from prd_document import section_title
+from prd_document import is_custom_section_type, section_title
 
 EVENT_TYPES = (
     "created",
@@ -87,9 +87,13 @@ def _status(value) -> str:
     return (value or "unknown").replace("_", " ")
 
 
-def _section(section_type) -> str | None:
+def _section(section_type, title=None) -> str | None:
+    # A custom section's name travels in the payload (section_title), since
+    # the event doesn't carry the document.
     if not section_type:
         return None
+    if is_custom_section_type(section_type):
+        return title or "a custom section"
     try:
         return section_title(section_type)
     except KeyError:
@@ -149,7 +153,7 @@ def _team_added(actor, payload, name):
 
 
 def _commented(actor, payload, name):
-    section = _section(payload.get("section_type"))
+    section = _section(payload.get("section_type"), payload.get("section_title"))
     return f"{actor} commented on {section}" if section else f"{actor} commented"
 
 
@@ -163,7 +167,7 @@ def _mentioned(actor, payload, name):
     people = _listed(
         [name(user_id) for user_id in payload.get("user_ids") or []] or ["someone"]
     )
-    section = _section(payload.get("section_type"))
+    section = _section(payload.get("section_type"), payload.get("section_title"))
     where = f" in a comment on {section}" if section else " in a comment"
     return f"{actor} mentioned {people}{where}"
 
@@ -178,7 +182,7 @@ def _approved(actor, payload, name):
 
 
 def _changes_requested(actor, payload, name):
-    section = _section(payload.get("section_type"))
+    section = _section(payload.get("section_type"), payload.get("section_title"))
     where = f" on {section}" if section else ""
     return f"{actor} requested changes{where} ({_round(payload)})"
 

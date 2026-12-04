@@ -10,11 +10,13 @@ import json
 import uuid
 from urllib.parse import urlsplit
 
+from prd_document_sections import check_sections
 from prd_document_spec import (
     DocumentError,
+    custom_sections,
+    is_custom_section_type,
     limit as _limit,
     load_spec,
-    section_type_of,
     section_types,
 )
 
@@ -101,7 +103,7 @@ class Checker:
             self.add("invalid_root", "/type", "The root node must be a doc node.")
             return
         self.check_node(document, "", allowed=None, parent=None, depth=1)
-        self.check_sections(document)
+        check_sections(self, document)
 
     def check_node(self, node, path: str, allowed, parent, depth: int) -> None:
         """Check one node: its type, where it is allowed, nesting depth, attributes and children."""
@@ -308,8 +310,27 @@ class Checker:
         """Return what is wrong with one attribute value, or None if it is valid."""
         kind = attr_spec["kind"]
         if kind == "section_type":
-            if value not in section_types() or not isinstance(value, str):
-                return "must be one of: " + ", ".join(section_types())
+            if not isinstance(value, str) or not (
+                value in section_types() or is_custom_section_type(value)
+            ):
+                return (
+                    "must be one of: "
+                    + ", ".join(section_types())
+                    + ", or custom_ and 8 lowercase hex digits"
+                )
+        elif kind == "section_title":
+            max_chars = custom_sections()["max_title_chars"]
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or value != value.strip()
+                or len(value) > max_chars
+                or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            ):
+                return (
+                    f"must be 1 to {max_chars} characters on one line, "
+                    "without leading or trailing spaces"
+                )
         elif kind == "integer":
             # bool is a subclass of int in Python, so check the exact type.
             if (
@@ -348,43 +369,6 @@ class Checker:
         else:
             raise ValueError(f"Spec uses an unknown attribute kind: {kind}")
         return None
-
-    # --- document-level rules --------------------------------------------
-
-    def check_sections(self, document: dict) -> None:
-        """Check the top-level sections: no duplicates and in the standard order, when those rules are enforced."""
-        children = document.get("content")
-        if not isinstance(children, list):
-            return
-        rules = self.spec["rules"]
-        order = {
-            section_type: rank for rank, section_type in enumerate(section_types())
-        }
-        seen = set()
-        last_rank = -1
-        for index, child in enumerate(children):
-            section_type = section_type_of(child)
-            if section_type not in order:
-                continue
-            if section_type in seen:
-                if rules["unique_section_types"]["enforced"]:
-                    self.add(
-                        "duplicate_section",
-                        f"/content/{index}/attrs/type",
-                        f"The {section_type} section appears more than once.",
-                    )
-                continue
-            seen.add(section_type)
-            if (
-                rules["standard_section_order"]["enforced"]
-                and order[section_type] < last_rank
-            ):
-                self.add(
-                    "section_order",
-                    f"/content/{index}",
-                    f"The {section_type} section is out of the standard order.",
-                )
-            last_rank = max(last_rank, order[section_type])
 
 
 def _is_canonical_uuid(value) -> bool:

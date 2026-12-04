@@ -1,0 +1,33 @@
+{
+  "description": "A custom section needs a title.",
+  "document": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "section",
+        "attrs": {
+          "type": "custom_1a2b3c4d"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "document_errors": [
+      {
+        "code": "missing_attr",
+        "path": "/content/0/attrs/title"
+      }
+    ]
+  }
+}

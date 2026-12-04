@@ -89,6 +89,16 @@ def test_every_event_type_has_a_summary():
         ("comment_added", {"section_type": "risks"}, "Olive Owner commented on Risks"),
         ("comment_added", {"section_type": None}, "Olive Owner commented"),
         (
+            "comment_added",
+            {"section_type": "custom_1a2b3c4d", "section_title": "Rollout Plan"},
+            "Olive Owner commented on Rollout Plan",
+        ),
+        (
+            "comment_added",
+            {"section_type": "custom_1a2b3c4d"},
+            "Olive Owner commented on a custom section",
+        ),
+        (
             "mentioned",
             {"section_type": "goals", "user_ids": [BEN]},
             "Olive Owner mentioned Ben Lee in a comment on Goals",
@@ -113,6 +123,15 @@ def test_every_event_type_has_a_summary():
             "changes_requested",
             {"round_no": 1, "section_type": "goals"},
             "Olive Owner requested changes on Goals (round 1)",
+        ),
+        (
+            "changes_requested",
+            {
+                "round_no": 1,
+                "section_type": "custom_1a2b3c4d",
+                "section_title": "Budget",
+            },
+            "Olive Owner requested changes on Budget (round 1)",
         ),
         (
             "changes_requested",

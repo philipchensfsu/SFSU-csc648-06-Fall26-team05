@@ -30,6 +30,12 @@ export const SECTION_TYPES = [
   ["open_questions", "Open Questions"],
 ];
 
+// A custom section's type: custom_ plus 8 lowercase hex digits (spec
+// custom_sections). Only these sections have a title.
+export function isCustomSectionType(type) {
+  return typeof type === "string" && /^custom_[0-9a-f]{8}$/.test(type);
+}
+
 // What a section may hold (spec §3), and what list items, quotes and table
 // cells may hold.
 const SECTION_CONTENT = "(paragraph | heading | bulletList | orderedList | blockquote | table)+";
@@ -83,7 +89,8 @@ const AiGenerated = Mark.create({
   },
 });
 
-// A PRD section. Its label comes from `type`, never from the content.
+// A PRD section. A standard section's label comes from `type`, never from
+// the content; a custom section (type custom_<8 hex>) also has a `title`.
 const Section = Node.create({
   name: "section",
   content: SECTION_CONTENT,
@@ -95,6 +102,11 @@ const Section = Node.create({
         default: null,
         parseHTML: (element) => element.getAttribute("data-section-type"),
         renderHTML: (attributes) => ({ "data-section-type": attributes.type }),
+      },
+      title: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-section-title"),
+        renderHTML: (attributes) => (attributes.title == null ? {} : { "data-section-title": attributes.title }),
       },
     };
   },
@@ -188,7 +200,15 @@ const SectionDocument = Document.extend({ content: SECTION_CONTENT });
 // editor.getJSON() leaves `content` out of an empty document. The spec's
 // empty draft is {"type":"doc","content":[]}, so saves go through this.
 export function toSavedDocument(json) {
-  return { ...json, content: json.content ?? [] };
+  return { ...json, content: (json.content ?? []).map(withoutNullTitle) };
+}
+
+// TipTap writes title: null on standard sections; the spec leaves it out.
+function withoutNullTitle(section) {
+  if (section.attrs?.title !== null) return section;
+  const attrs = { ...section.attrs };
+  delete attrs.title;
+  return { ...section, attrs };
 }
 
 export function prdDocumentExtensions() {

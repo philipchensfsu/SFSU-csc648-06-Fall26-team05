@@ -150,3 +150,13 @@ def test_a_doc_without_content_is_missing_every_section():
     # Same result as content: [] (no KeyError): all nine sections are missing.
     errors = validate_generated_document({"type": "doc"})
     assert [e.code for e in errors] == ["missing_section"] * 9
+
+
+def test_generated_output_may_not_hold_a_custom_section():
+    document = copy.deepcopy(load("full_generated_draft"))
+    extra = copy.deepcopy(document["content"][0])
+    extra["attrs"] = {"type": "custom_1a2b3c4d", "title": "Budget"}
+    document["content"].append(extra)
+    assert codes(validate_generated_document(document)) == [
+        {"code": "custom_section_not_allowed", "path": "/content/9"}
+    ]

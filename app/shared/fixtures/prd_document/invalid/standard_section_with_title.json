@@ -1,0 +1,34 @@
+{
+  "description": "Only custom sections have a title; a standard section's label comes from its type.",
+  "document": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "section",
+        "attrs": {
+          "type": "goals",
+          "title": "My Goals"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "document_errors": [
+      {
+        "code": "invalid_attr",
+        "path": "/content/0/attrs/title"
+      }
+    ]
+  }
+}

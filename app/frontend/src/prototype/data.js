@@ -85,7 +85,8 @@ export function documentToSections(document) {
   if (!sections.length) return null;
   return sections.map((section) => ({
     id: section.attrs?.type,
-    title: SECTION_LABELS[section.attrs?.type] ?? section.attrs?.type,
+    // A custom section carries its own title; a standard one's comes from its type.
+    title: section.attrs?.title ?? SECTION_LABELS[section.attrs?.type] ?? section.attrs?.type,
     html: (section.content ?? []).map(renderNode).join("") || "<p></p>",
   }));
 }
