@@ -654,6 +654,9 @@ discarding it.
 - Keep `generation_record_id`: send it with the save that accepts the draft, so the server knows this content came
   from the AI.
 - **No streaming:** show a waiting state. A slow generation can still fail with 502/503; offer a retry.
+- **Custom sections:** a draft replaces the whole document and only has the nine standard sections, so a PRD with
+  custom sections is refused (409 `custom_sections_present`) before any AI quota is used. Offer the chat's AI
+  revisions instead. Standard sections someone removed don't block it.
 
 | Status | `code` | When | Suggested handling |
 |---|---|---|---|
@@ -661,6 +664,7 @@ discarding it.
 | 403 | `forbidden` | You can view the PRD but not edit it | Hide Generate for viewers |
 | 403 | `owner_required` | The PRD is approved and you aren't an owner | Hide Generate (`capabilities.can_request_ai` is false) |
 | 409 | `stale_revision` | The PRD was saved after you loaded it, or while the draft was being written | Reload, then generate again |
+| 409 | `custom_sections_present` | The PRD has custom sections, which a generated draft would drop | Hide or disable Generate on that PRD; use AI revisions |
 | 409 | `intake_changed` | The interview answers changed while the draft was being written | Show the message and a **Generate again** button. Keep this separate from `stale_revision` |
 | 422 | `intake_incomplete` | `problem`, `target_users` or `goals` is unanswered | Send the user back to the interview |
 | 422 | `invalid_context` | The PRD's saved AI context is malformed | Show `detail` |
@@ -698,8 +702,11 @@ saved**; the person accepts it through the normal save or discards it.
 |---|---|---|
 | `{ "revision": int, "section_type": "goals", "instruction": "1–2000 chars", "session_messages": [ { "role": "user" \| "assistant", "content": "1–8000 chars" } ] }` (at most 20; the chat's recent turns) | 200 `{ kind: "proposal" \| "blocked" \| "clarification", message, proposal, base_revision, generation_record_id }`. `proposal` is `{ section_type, section, content_json }` (null unless `kind` is `"proposal"`) | **Can edit** the PRD; **owners only once it's approved** (`final`/`assigned`), the same as the save. Viewers can still chat; they get 403 here |
 
-- `message` explains the change. `content_json` is the saved document with only that section replaced (or inserted in
-  the standard order), ready to preview.
+- `message` explains the change. `content_json` is the saved document with only that section replaced in place,
+  ready to preview.
+- **Which sections:** any section the PRD already has, standard or custom (`section_type` is then its
+  `custom_…` key; its title is kept). A section the PRD doesn't have, including one someone removed, is 422
+  `validation_error` before any AI quota is used: the AI never adds a section.
 - **Accept** by saving `content_json` with `generation_record_id` (see the S03 save): unchanged, or with only that
   section edited. Other sections, the title and the description must not change in that save, so save manual edits
   first. An unchanged section gets the AI highlight; an edited one doesn't. Reject by discarding.
@@ -728,9 +735,14 @@ accept or discard the whole proposal.
 - `instruction` says what to change ("Apply the improvements we discussed"); `session_messages` gives the conversation
   it refers to. Om's scope check runs on both: `blocked` / `clarification` carry a fixed message to show as-is, and
   there's no proposal.
-- `proposal.sections` are only the sections the AI changed or added. `content_json` is the **complete** saved
-  document with those replaced (or inserted in the standard order). Leaving a section out never deletes it, and the
-  title and description are never changed. `message` explains the changes.
+- `proposal.sections` are only the sections the AI changed, in document order. `content_json` is the **complete**
+  saved document with those replaced in place. The AI can change only sections the PRD already has, **custom
+  sections included** (their key, title and position are kept), and never adds, removes, renames or reorders one:
+  a section someone removed stays removed. `section_types` may hold `custom_…` keys; label them with the section's
+  `attrs.title` from `content_json`. Leaving a section out never deletes it, and the title and description are
+  never changed. `message` explains the changes.
+- **A PRD with no sections** (`{"type": "doc", "content": []}`) is 422 `no_sections` before any AI quota is used:
+  there's nothing for the AI to change. Offer Generate or Add section.
 - **Accept** by saving `proposal.content_json` **exactly as received** with `generation_record_id`, and **without
   `title` or `description`** in the body (even unchanged ones are refused with 422 `proposal_scope`). Every other
   section must match the saved document, so **save manual edits before asking**. Sections accepted unchanged get the
@@ -738,7 +750,8 @@ accept or discard the whole proposal.
 - **Approved PRD:** the accepting save needs `confirmed_reviewer_ids` like any edit to an approved PRD (409
   `reapproval_required` first, then the reviewer dialog). **In review:** it continues the round like any edit (E09).
 - **Errors on request:** 404; 403 `forbidden` / `owner_required`; 409 `stale_revision` (reload; keep the instruction
-  and conversation so the person can ask again); 409 `document_not_v2`; 422 `validation_error`; 503
+  and conversation so the person can ask again); 409 `document_not_v2`; 422 `validation_error`; 422
+  `no_sections`; 503
   `ai_chat_unavailable`; plus the shared AI codes (`ai_cooldown`, `ai_busy`, `ai_disabled`,
   `ai_provider_rate_limited`, `ai_provider_error`, `ai_invalid_output`, `ai_unavailable`, `ai_budget_exhausted`).
 - **Errors on accept:** 409 `stale_revision` (someone saved meanwhile: ask for a new proposal), 409
@@ -770,7 +783,9 @@ reject, reply to or resolve anything.
 - `feedback_ids` are **comment ids** ([Comments](#comments)), all on this PRD's **current version**. A reviewer's
   change-request explanation is a comment too, so use its `comment_id`.
 - `proposal.sections` are only the sections the AI changed; `content_json` is the saved document with those replaced
-  (or inserted in the standard order), ready to preview. `explanation` says how the changes address the feedback and
+  in place, ready to preview. As for AI revisions, the AI changes only sections the PRD already has, custom ones
+  included, and never adds, removes, renames or reorders one. Feedback on a section the PRD no longer has can't be
+  acted on; the explanation says so. `explanation` says how the changes address the feedback and
   what it didn't act on.
 - **Accept** by saving `content_json` with `generation_record_id` (see the S03 save), unchanged or with those sections
   edited. Other sections, the title and the description must not change in that save (422 `proposal_scope`).
@@ -784,7 +799,7 @@ reject, reply to or resolve anything.
   version; `can_request_ai` is broader (editors too) and covers Generate and section edits. AI being off still comes
   back as `ai_disabled` from this route.
 - Errors: 404; 403 `owner_required`; 409 `stale_revision` (the PRD changed: reload, pick comments again); 409
-  `document_not_v2`; 422 `invalid_feedback` (an id isn't a comment on this PRD you can see); 422
+  `document_not_v2`; 422 `no_sections` (the PRD has no sections); 422 `invalid_feedback` (an id isn't a comment on this PRD you can see); 422
   `feedback_not_current` (a comment is on an older version); 422 `validation_error`; plus the shared AI codes
   (`ai_cooldown`, `ai_busy`, `ai_disabled`, `ai_provider_rate_limited`, `ai_provider_error`, `ai_invalid_output`,
   `ai_unavailable`, `ai_budget_exhausted`).
@@ -808,7 +823,7 @@ and no review state changes. Every request is a fresh summary (nothing is cached
   "summary": {
     "themes": [{ "title": "Budget", "summary": "Reviewers want the costs spelled out.", "comment_ids": ["uuid"] }],
     "open_questions": [{ "question": "Who signs off on the budget?", "comment_ids": ["uuid"] }],
-    "requested_changes": [{ "section_type": "risks | null", "change": "Add a budget risk.", "comment_ids": ["uuid"] }],
+    "requested_changes": [{ "section_type": "risks | null", "section_title": "Risks | null", "change": "Add a budget risk.", "comment_ids": ["uuid"] }],
     "unresolved_items": [{ "item": "The launch date is still disputed.", "comment_ids": ["uuid"] }]
   },
   "generation_record_id": "uuid | null"
@@ -824,7 +839,9 @@ and no review state changes. Every request is a fresh summary (nothing is cached
   to jump to the comment. The server drops any reference the AI made up, and leaves out an item that's left with
   none.
 - **Each list has at most 10 items** (and each item at most 20 `comment_ids`). Extra items are cut, not an error.
-- **`section_type`** in `requested_changes` is one of the nine section types, or `null` for the whole PRD.
+- **`section_type`** in `requested_changes` is one of the nine section types, a custom section's `custom_…` key
+  (only one that this version has), or `null` for the whole PRD. **`section_title`** is its label (a custom
+  section's name, or the standard title; `null` for the whole PRD): show it instead of looking the type up.
 - **Comment resolution isn't tracked**, so nothing here means "resolved". `unresolved_items` are points the comments
   themselves leave open; the AI is told never to call anything resolved.
 - **Long discussions:** the newest comments that fit (up to 100, about 60,000 characters) are summarized. When
@@ -900,7 +917,9 @@ the response rather than hard-coding it. `proposal` has the same shape as an E12
   show `detail` as-is).
 - **Button flag:** the same as E12, `capabilities.can_request_review_suggestions`. The two can sit side by side
   ("Suggest a fix" / "Show two options"), or the options view can replace the single suggestion. That's a UI choice.
-- **Errors:** E12's (404; 403 `owner_required`; 409 `stale_revision`; 409 `document_not_v2`; 422
+- **Sections:** as for E12, each option changes only sections the PRD already has, custom ones included, and
+  never adds, removes, renames or reorders one.
+- **Errors:** E12's (404; 403 `owner_required`; 409 `stale_revision`; 409 `document_not_v2`; 422 `no_sections`,
   `invalid_feedback`, `feedback_not_current`, `validation_error`; the shared AI codes). Both options come from one
   reply, so if either is malformed (or they're identical) the whole request is 502 `ai_invalid_output`: offer to
   try again.
@@ -1053,9 +1072,12 @@ A PRD may hold sections a person names, besides the nine standard ones. The edit
 - **Events and notifications:** `comment_added`, `mentioned` and `changes_requested` payloads add
   `section_title` (the custom section's name at the time) when `section_type` is a custom one. Show it instead of
   the type.
-- **AI:** not yet. AI section edits (`POST /api/prds/{id}/ai-edit`) refuse a custom section with 422
-  `validation_error`. Chat revisions and review suggestions leave custom sections exactly as they are, and the
-  discussion summary can't point a requested change at one.
+- **AI** (PR: AI custom sections): AI revisions, review suggestions, alternatives and `/ai-edit` may change the
+  content of custom sections the PRD already has, and keep their key, title and position. The AI never adds,
+  removes, renames or reorders a section (standard or custom), so a removed section isn't brought back. Generate
+  is refused on a PRD with custom sections (409 `custom_sections_present`). The discussion summary can point a
+  requested change at a custom section and returns `section_title`. A PRD with no sections is 422 `no_sections`
+  for the AI editing routes.
 
 ## Changes from the integration guide
 

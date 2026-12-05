@@ -8,7 +8,7 @@ import pytest
 
 from ai import review_suggestion
 from errors import ApiError
-from prd_document import section_types
+from ai.section_scope import scope_of
 
 
 def call(**overrides):
@@ -38,13 +38,27 @@ def test_limits_are_checked_first(overrides):
     assert (info.value.status_code, info.value.code) == (422, "validation_error")
 
 
-def test_the_schema_allows_only_the_nine_section_types_once_each_at_most():
-    schema = review_suggestion.response_schema()
+def test_the_schema_allows_only_the_documents_own_sections_once_each_at_most():
+    scope = scope_of(
+        {
+            "type": "doc",
+            "content": [
+                {"type": "section", "attrs": {"type": "problem"}, "content": []},
+                {
+                    "type": "section",
+                    "attrs": {"type": "custom_1a2b3c4d", "title": "Rollout"},
+                    "content": [],
+                },
+            ],
+        }
+    )
+    schema = review_suggestion.response_schema(scope)
     sections = schema["properties"]["sections"]
-    assert sections["maxItems"] == len(section_types())
-    assert sections["items"]["properties"]["attrs"]["properties"]["type"][
-        "enum"
-    ] == list(section_types())
+    assert sections["maxItems"] == 2
+    assert sections["items"]["properties"]["attrs"]["properties"]["type"]["enum"] == [
+        "problem",
+        "custom_1a2b3c4d",
+    ]
     assert schema["required"] == ["sections", "explanation"]
 
 

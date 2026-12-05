@@ -8,6 +8,7 @@ select = ["E4", "E7", "E9", "F"]
 [lint.per-file-ignores]
 # This file imports the cast/service pytest fixtures, which look "redefined" (F811) and unused (F401).
 "tests/integration/test_ai_revision_db.py" = ["F401", "F811"]
+"tests/integration/test_ai_custom_sections_db.py" = ["F401", "F811"]
 
 [lint.pydocstyle]
 convention = "google"

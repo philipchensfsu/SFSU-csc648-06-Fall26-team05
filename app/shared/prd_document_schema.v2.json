@@ -37,8 +37,8 @@
   },
 
   "custom_sections": {
-    "status": "proposed",
-    "note": "Sections a person names (Vineela, 2026-12-03; AI support comes later, with Marco). attrs.type is custom_ plus 8 lowercase hex digits, a stable key the editor creates once, so comments and changed_sections still key on the type and renaming keeps them. attrs.title holds the name; only custom sections have one (a standard section's label still comes from its type). They may sit anywhere among the standard sections, and AI generation never produces them.",
+    "status": "agreed",
+    "note": "Sections a person names (Vineela, 2026-12-03; agreed by Marco 2026-12-04). AI editing may change the content of custom sections a document already has, but never adds, removes, renames or reorders any section (ai/section_scope.py). attrs.type is custom_ plus 8 lowercase hex digits, a stable key the editor creates once, so comments and changed_sections still key on the type and renaming keeps them. attrs.title holds the name; only custom sections have one (a standard section's label still comes from its type). They may sit anywhere among the standard sections, and AI generation never produces them.",
     "type_pattern": "^custom_[0-9a-f]{8}$",
     "max_title_chars": 80,
     "max_count": 20
@@ -60,7 +60,7 @@
       "min_content": 1,
       "attrs": {
         "type": { "kind": "section_type", "required": true, "status": "agreed" },
-        "title": { "kind": "section_title", "required": false, "status": "proposed" }
+        "title": { "kind": "section_title", "required": false, "status": "agreed" }
       },
       "note": "The visible label of a standard section is derived from attrs.type (agreed) and is not repeated inside content. A custom section's label is attrs.title, which it must have; standard sections must not (absent or null)."
     },

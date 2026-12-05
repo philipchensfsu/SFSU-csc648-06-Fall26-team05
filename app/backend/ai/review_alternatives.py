@@ -17,8 +17,10 @@ instead of one, and the same rules:
   budget's timeouts and E12's output token cap.
 
 Each option has a title, an explanation, tradeoffs and replacement sections.
-The sections are merged into the saved document (standard order, every other
-section kept exactly) and the result must pass the shared v2 validator.
+The sections replace sections the saved document already has, in place
+(ai/section_scope.py: standard or custom, never new, removed, renamed or
+moved ones; a PRD without sections is 422 no_sections before the model
+call), and the result must pass the shared v2 validator.
 Both options must be valid, change at least one section and differ from
 each other, or the whole reply is 502 ai_invalid_output (recorded as failed,
 nothing staged).
@@ -45,16 +47,24 @@ from collections.abc import Callable
 
 from ai import chat, records, review_suggestion, usage_gate
 from ai.gemini_client import AIError, GeminiResult, generate_json, model_name
-from ai.review_suggestion import _checked_reply, _load_feedback, _require_owner
-from ai.section_edit import _saved_document, merge_section
+from ai.review_suggestion import (
+    _checked_reply,
+    _load_feedback,
+    _require_owner,
+    section_of,
+)
+from ai.section_edit import _saved_document
+from ai.section_scope import SectionScope, merge_existing, require_sections, scope_of
 from errors import ApiError
-from prd_document import section_title, section_types, validate_document
+from prd_document import validate_document
 
 logger = logging.getLogger("nautilus.ai")
 
 # Recorded on generation_record (trigger chat_request). Bump when the
 # instruction, layout or schema changes. (System prompts are Om's area.)
-PROMPT_VERSION = "prd-review-alternatives-v2"
+PROMPT_VERSION = (
+    "prd-review-alternatives-v3"  # v3: only existing sections, custom ones included
+)
 OPTION_COUNT = 2
 MAX_TITLE_CHARS = 80
 MAX_TRADEOFFS = 4
@@ -85,10 +95,13 @@ of one idea. For each option:
 - tradeoffs: one to four short points on what this approach gains and gives
   up compared with the other option.
 - sections: only the sections this option changes, each a whole Tiptap node
-  of type "section" with attrs.type set to one of the PRD's section types, at
-  most once each. Use paragraphs, level 2 or 3 headings, and bulleted or
-  numbered lists. Bold and italic are the only formatting. No Markdown, HTML
-  or links. Don't start a section with a heading that repeats its name.
+  of type "section" with attrs.type set to one of the keys of section_titles
+  (the sections this PRD has, in order; a key like custom_1a2b3c4d is a
+  section the team named, and its value is that name), at most once each.
+  Neither option can add, remove, rename or reorder sections. Use
+  paragraphs, level 2 or 3 headings, and bulleted or numbered lists. Bold
+  and italic are the only formatting. No Markdown, HTML or links. Don't
+  start a section with a heading that repeats its name.
 
 Change only what the approach needs; keep each option short enough that both
 fit in one reply. Keep everything else. Use only what the data supports:
@@ -97,15 +110,15 @@ the language of the document.
 """
 
 
-def response_schema() -> dict:
-    """Guides the model; each merged document is validated against the full
-    shared rules.
+def response_schema(scope: SectionScope) -> dict:
+    """Guides the model (only the document's own section types); each merged
+    document is validated against the full shared rules.
 
     No minItems/maxItems anywhere: two copies of E12's section schema with
     array counts made Gemini reject it with 400 "too many states for
     serving". checked_options enforces the option, tradeoff and section
     counts, and validate_document the content rules."""
-    return without_array_counts(_schema())
+    return without_array_counts(_schema(scope))
 
 
 def without_array_counts(node):
@@ -121,8 +134,8 @@ def without_array_counts(node):
     return node
 
 
-def _schema() -> dict:
-    sections = review_suggestion.response_schema()["properties"]["sections"]
+def _schema(scope: SectionScope) -> dict:
+    sections = review_suggestion.response_schema(scope)["properties"]["sections"]
     option = {
         "type": "object",
         "properties": {
@@ -206,6 +219,8 @@ def propose_alternatives(
     if current_revision != revision:
         raise ApiError(*chat.STALE_REVISION)
     document = _saved_document(user_client, prd_id)
+    scope = scope_of(document)
+    require_sections(scope)  # 422 no_sections: nothing the AI may change
     feedback = _load_feedback(user_client, prd_id, feedback_ids)
 
     calls = chat._BudgetedCalls(call_model or generate_json, budget)
@@ -238,7 +253,7 @@ def propose_alternatives(
             result = calls(
                 build_prompt(prd, document, feedback, instruction),
                 system_instruction=SYSTEM_INSTRUCTION,
-                response_schema=response_schema(),
+                response_schema=response_schema(scope),
                 max_output_tokens=MAX_OUTPUT_TOKENS,
             )
             options = checked_options(result, document)
@@ -294,7 +309,7 @@ def build_prompt(
     data = {
         "title": prd["title"],
         "description": prd["description"],
-        "section_titles": {t: section_title(t) for t in section_types()},
+        "section_titles": scope_of(document).titles(),
         "document": document,
         "saved_context": prd["context"],
         "review_feedback": feedback,
@@ -315,6 +330,7 @@ def checked_options(result: GeminiResult, document: dict) -> list[dict]:
     ):
         _invalid(result, "options")
     saved_by_type = {s["attrs"]["type"]: s for s in document.get("content", [])}
+    scope = scope_of(document)
     options = []
     for item in raw:
         title = item.get("title")
@@ -340,11 +356,13 @@ def checked_options(result: GeminiResult, document: dict) -> list[dict]:
                     "sections": item.get("sections"),
                     "explanation": item.get("explanation"),
                 },
-            )
+            ),
+            scope,
         )
         merged = document
         for section in sections:
-            merged = merge_section(merged, section)
+            merged = merge_existing(merged, section)
+        sections = [section_of(merged, s["attrs"]["type"]) for s in sections]
         errors = validate_document(merged)
         if errors:
             logger.warning(

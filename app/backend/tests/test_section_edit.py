@@ -18,6 +18,7 @@ import auth
 import main
 from ai import acceptance, chat, section_edit
 from ai.gemini_client import AIError, GeminiResult
+from ai.section_scope import merge_existing
 from errors import ApiError
 from prd_document import validate_document
 from prd_save import save_prd
@@ -220,13 +221,16 @@ def test_editor_gets_a_staged_proposal_changing_only_that_section():
     assert user.calls[-1] == "ai_release"
 
 
-def test_a_missing_section_is_inserted_in_the_standard_order():
+def test_a_removed_section_is_refused_not_brought_back():
+    # AI edits change content, never which sections exist (2026-12-04).
     doc = copy.deepcopy(DOC)
     doc["content"] = [s for s in doc["content"] if s["attrs"]["type"] != "goals"]
-    body = edit(FakeUserClient(content=doc), FakeService(), model())
-    assert [
-        s["attrs"]["type"] for s in body["proposal"]["content_json"]["content"]
-    ] == [s["attrs"]["type"] for s in DOC["content"]]
+    user, service, call_model = FakeUserClient(content=doc), FakeService(), model()
+    with pytest.raises(ApiError) as info:
+        edit(user, service, call_model)
+    assert (info.value.status_code, info.value.code) == (422, "validation_error")
+    assert call_model.calls == [] and service.records == []
+    assert "ai_admit" not in user.calls
 
 
 def test_the_prompt_carries_the_section_and_instruction_as_data():
@@ -370,7 +374,7 @@ def test_missing_modules_disable_ai_edits(monkeypatch):
 
 class AcceptService:
     def __init__(self, saved=None, **proposal):
-        merged = section_edit.merge_section(DOC, NEW_GOALS)
+        merged = merge_existing(DOC, NEW_GOALS)
         self.proposal = {
             "prd_id": PRD,
             "requester_id": ACTOR,
@@ -429,7 +433,7 @@ def marked(document):
 
 def test_accepting_unchanged_marks_only_that_section():
     service = AcceptService()
-    accept(service, section_edit.merge_section(DOC, NEW_GOALS))
+    accept(service, merge_existing(DOC, NEW_GOALS))
     params = service.calls[0]
     assert (
         marked(params["p_content_json"]) == ["goals"]
@@ -441,14 +445,14 @@ def test_accepting_an_edited_section_saves_it_unmarked():
     service = AcceptService()
     edited = copy.deepcopy(NEW_GOALS)
     edited["content"][0]["content"][0]["text"] = "Our own wording."
-    accept(service, section_edit.merge_section(DOC, edited))
+    accept(service, merge_existing(DOC, edited))
     assert marked(service.calls[0]["p_content_json"]) == []
 
 
 @pytest.mark.parametrize("change", ["other_section", "title", "no_document"])
 def test_only_the_proposed_section_may_change(change):
     service = AcceptService()
-    content = section_edit.merge_section(DOC, NEW_GOALS)
+    content = copy.deepcopy(merge_existing(DOC, NEW_GOALS))  # don't edit DOC
     fields = {}
     if change == "other_section":
         content["content"][0]["content"][0]["content"][0]["text"] = (
@@ -556,32 +560,32 @@ def test_merge_keeps_custom_sections_where_they_are():
     rollout = _custom("custom_00ff00ff", "Rollout Plan")
     content = list(DOC["content"])
     document = {**DOC, "content": [background] + content[:2] + [rollout] + content[2:]}
-    merged = section_edit.merge_section(document, NEW_GOALS)
+    merged = merge_existing(document, NEW_GOALS)
     types = [s["attrs"]["type"] for s in merged["content"]]
     assert types == [s["attrs"]["type"] for s in document["content"]]
     assert merged["content"][2] == NEW_GOALS
     assert merged["content"][0] == background and merged["content"][3] == rollout
 
 
-def test_merge_inserts_a_missing_section_before_the_next_standard_one():
+def test_merge_never_adds_a_missing_section():
     rollout = _custom("custom_00ff00ff", "Rollout Plan")
-    problem, risks = (
-        next(s for s in DOC["content"] if s["attrs"]["type"] == t)
-        for t in ("problem", "risks")
-    )
-    document = {**DOC, "content": [problem, rollout, risks]}
-    merged = section_edit.merge_section(document, NEW_GOALS)
-    assert [s["attrs"]["type"] for s in merged["content"]] == [
-        "problem",
-        "custom_00ff00ff",
-        "goals",
-        "risks",
-    ]
-    at_end = section_edit.merge_section(
-        {**DOC, "content": [problem, rollout]}, NEW_GOALS
-    )
-    assert [s["attrs"]["type"] for s in at_end["content"]] == [
-        "problem",
-        "custom_00ff00ff",
-        "goals",
-    ]
+    problem = next(s for s in DOC["content"] if s["attrs"]["type"] == "problem")
+    with pytest.raises(KeyError):
+        merge_existing({**DOC, "content": [problem, rollout]}, NEW_GOALS)
+    with pytest.raises(KeyError):
+        merge_existing(DOC, _custom("custom_00ff00ff", "Rollout Plan"))
+
+
+def test_merge_keeps_a_custom_sections_saved_title():
+    rollout = _custom("custom_00ff00ff", "Rollout Plan")
+    document = {**DOC, "content": [rollout]}
+    reply = {
+        **_custom("custom_00ff00ff", "Renamed"),
+        "attrs": {"type": "custom_00ff00ff", "title": "Renamed"},
+    }
+    merged = merge_existing(document, reply)
+    assert merged["content"][0]["attrs"] == {
+        "type": "custom_00ff00ff",
+        "title": "Rollout Plan",
+    }
+    assert merged["content"][0]["content"] == reply["content"]

@@ -118,10 +118,16 @@ def test_references_become_comment_ids_and_sections_are_kept():
         "requested_changes": [
             {
                 "section_type": "risks",
+                "section_title": "Risks",
                 "change": "Add a budget risk.",
                 "comment_ids": ["id-1"],
             },
-            {"section_type": None, "change": "Shorten it.", "comment_ids": ["id-2"]},
+            {
+                "section_type": None,
+                "section_title": None,
+                "change": "Shorten it.",
+                "comment_ids": ["id-2"],
+            },
         ],
         "unresolved_items": [
             {"item": "Launch date is disputed.", "comment_ids": ["id-1", "id-3"]}

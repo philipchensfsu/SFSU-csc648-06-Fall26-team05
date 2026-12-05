@@ -10,7 +10,7 @@ import pytest
 
 from ai import records, review_alternatives
 from ai.gemini_client import AIError, GeminiResult
-from prd_document import section_types
+from ai.section_scope import scope_of
 
 
 def section(section_type, text):
@@ -48,14 +48,14 @@ def reply(*options):
 def test_the_schema_asks_for_complete_options_without_array_counts():
     # Gemini answers 400 "too many states for serving" when this schema has
     # minItems/maxItems, so checked_options enforces the counts instead.
-    schema = review_alternatives.response_schema()
+    schema = review_alternatives.response_schema(scope_of(SAVED))
     assert "minItems" not in json.dumps(schema) and "maxItems" not in json.dumps(schema)
     options = schema["properties"]["options"]
     item = options["items"]
     assert set(item["required"]) == {"title", "explanation", "tradeoffs", "sections"}
     assert item["properties"]["sections"]["items"]["properties"]["attrs"]["properties"][
         "type"
-    ]["enum"] == list(section_types())
+    ]["enum"] == [s["attrs"]["type"] for s in SAVED["content"]]
 
 
 def test_the_prompt_carries_comments_as_data_without_ids_or_names():
