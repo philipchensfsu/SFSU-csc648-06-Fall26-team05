@@ -217,6 +217,7 @@ def test_a_viewer_gets_a_summary_and_nothing_else_changes(cast, db, service):
         "requested_changes": [
             {
                 "section_type": "goals",
+                "section_title": "Goals",
                 "change": "Make the goal measurable.",
                 "comment_ids": [change],
             }
