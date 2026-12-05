@@ -53,7 +53,7 @@ Tiptap writes defaults such as `colwidth: null`.
 | Node | Allowed children | Attributes | Status |
 |---|---|---|---|
 | `doc` | `section` (0 or more) | none | agreed |
-| `section` | `paragraph`, `heading`, `bulletList`, `orderedList`, `blockquote`, `table` (at least 1) | `type` (required, one of the nine or a custom type); `title` (custom sections only, required there) | agreed; custom sections proposed |
+| `section` | `paragraph`, `heading`, `bulletList`, `orderedList`, `blockquote`, `table` (at least 1) | `type` (required, one of the nine or a custom type); `title` (custom sections only, required there) | agreed (custom sections agreed 2026-12-04) |
 | `paragraph` | `text`, `hardBreak` (may be empty) | none | proposed |
 | `heading` | `text`, `hardBreak` (may be empty) | `level` (required, whole number 1-3) | agreed |
 | `bulletList` | `listItem` (at least 1) | none | agreed |
@@ -142,9 +142,9 @@ and the expected `content_text`.
   column widths, `javascript:`/relative/missing links, bad `generation_record_id`s, empty text, marks on a hard
   break, and one with several errors at once.
 
-### Custom sections (proposed)
+### Custom sections (agreed)
 
-Decided by Vineela (2026-12-03); AI support comes later, with Marco. A PRD may hold sections a person names:
+Decided by Vineela (2026-12-03), agreed by Marco (2026-12-04). A PRD may hold sections a person names:
 
 - `attrs.type` is `custom_` plus 8 lowercase hex digits (`^custom_[0-9a-f]{8}$`), a stable key the editor makes
   once. Comments, `changed_sections` and events keep keying sections by type, so renaming keeps them attached.
@@ -155,6 +155,10 @@ Decided by Vineela (2026-12-03); AI support comes later, with Marco. A PRD may h
   most once (`duplicate_section`), and a PRD has at most 20 (`too_many_custom_sections`).
 - `content_text` labels a custom section with its title. Generation output may not hold one
   (`custom_section_not_allowed`).
+- AI editing (chat revisions, review suggestions and alternatives, `/ai-edit`) may change the content of the
+  sections a document already has, custom ones included, and never adds, removes, renames or reorders a section:
+  the model returns only `attrs.type`, and the saved attrs (the title) are kept. Initial generation still writes
+  the nine standard sections and is refused (409 `custom_sections_present`) on a PRD that has custom sections.
 - Fixtures: `valid/custom_sections`, and `invalid/` `custom_section_missing_title`, `custom_section_bad_type`,
   `custom_section_blank_title`, `standard_section_with_title`, `duplicate_custom_section`,
   `too_many_custom_sections`.
