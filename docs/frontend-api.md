@@ -839,8 +839,8 @@ and no review state changes. Every request is a fresh summary (nothing is cached
   to jump to the comment. The server drops any reference the AI made up, and leaves out an item that's left with
   none.
 - **Each list has at most 10 items** (and each item at most 20 `comment_ids`). Extra items are cut, not an error.
-- **`section_type`** in `requested_changes` is one of the nine section types, a custom section's `custom_…` key
-  (only one that this version has), or `null` for the whole PRD. **`section_title`** is its label (a custom
+- **`section_type`** in `requested_changes` is a section this version has (a standard type or a custom section's
+  `custom_…` key; a section the version removed is never named), or `null` for the whole PRD. **`section_title`** is its label (a custom
   section's name, or the standard title; `null` for the whole PRD): show it instead of looking the type up.
 - **Comment resolution isn't tracked**, so nothing here means "resolved". `unresolved_items` are points the comments
   themselves leave open; the AI is told never to call anything resolved.
