@@ -17,7 +17,7 @@ import auth
 import main
 from ai import acceptance, chat, chat_revision
 from ai.gemini_client import AIError, GeminiResult
-from ai.section_edit import merge_section
+from ai.section_scope import merge_existing
 from errors import ApiError
 from prd_document import validate_document
 from prd_save import save_prd
@@ -141,19 +141,26 @@ def test_one_proposal_changes_several_sections_and_keeps_the_rest():
     assert user.calls[-1] == "ai_release"
 
 
-def test_leaving_a_section_out_never_deletes_it_and_new_ones_go_in_order():
+def test_a_removed_section_is_not_brought_back():
+    # The model may change only sections the PRD has (2026-12-04): a reply
+    # that returns a removed one fails, it isn't inserted again.
     doc = copy.deepcopy(DOC)
     doc["content"] = [
         s for s in doc["content"] if s["attrs"]["type"] != "success_metrics"
     ]
-    body = revise(
-        FakeUserClient(content=doc),
+    service, call_model = (
         FakeService(),
         model(reply={"sections": [NEW_METRICS], "explanation": "Added a metric."}),
     )
-    assert [
-        s["attrs"]["type"] for s in body["proposal"]["content_json"]["content"]
-    ] == [s["attrs"]["type"] for s in DOC["content"]]
+    with pytest.raises(AIError) as info:
+        revise(FakeUserClient(content=doc), service, call_model)
+    assert info.value.code == "ai_invalid_output"
+    assert service.records[-1]["p_error_code"] == "ai_invalid_output"
+    # The schema already offered only the eight sections left.
+    enum = call_model.calls[1]["response_schema"]["properties"]["sections"]["items"][
+        "properties"
+    ]["attrs"]["properties"]["type"]["enum"]
+    assert "success_metrics" not in enum and len(enum) == 8
 
 
 def test_the_prompt_carries_the_conversation_and_instruction_as_data():
@@ -330,7 +337,7 @@ def test_missing_modules_disable_revisions(monkeypatch):
 
 
 def proposed_document():
-    return copy.deepcopy(merge_section(merge_section(DOC, NEW_GOALS), NEW_METRICS))
+    return copy.deepcopy(merge_existing(merge_existing(DOC, NEW_GOALS), NEW_METRICS))
 
 
 class AcceptService:
@@ -512,7 +519,7 @@ NEW_RISKS = {
 
 
 def pending_row(**overrides):
-    proposed = merge_section(DOC, NEW_GOALS)
+    proposed = merge_existing(DOC, NEW_GOALS)
     row = {
         "id": "pp-1",
         "prd_id": PRD,
@@ -600,7 +607,7 @@ def test_an_adjustment_revises_the_pending_proposal_and_keeps_every_change():
     assert (rec["p_proposal_kind"], rec["p_base_revision"]) == ("ai_revision", 4)
     assert rec["p_prompt_version"] == chat_revision.ADJUST_PROMPT_VERSION
     data = json.loads(call_model.calls[1]["prompt"])
-    assert data["proposed_document"] == merge_section(DOC, NEW_GOALS) and data[
+    assert data["proposed_document"] == merge_existing(DOC, NEW_GOALS) and data[
         "proposed_section_types"
     ] == ["goals"]
     assert (
@@ -616,7 +623,7 @@ def test_a_section_edit_can_be_adjusted_into_a_revision():
         content={
             "section_type": "goals",
             "section": NEW_GOALS,
-            "content_json": merge_section(DOC, NEW_GOALS),
+            "content_json": merge_existing(DOC, NEW_GOALS),
         },
     )
     service = AdjustService(row)
@@ -698,7 +705,7 @@ def test_the_original_revision_stays_the_base():
 def test_accepting_an_adjustment_covers_every_section_it_changed():
     service = AcceptService()
     merged = proposed_document()
-    merged = merge_section(merged, NEW_RISKS)
+    merged = merge_existing(merged, NEW_RISKS)
     service.proposal["content"] = {
         "section_types": ["goals", "success_metrics", "risks"],
         "sections": [NEW_GOALS, NEW_METRICS, NEW_RISKS],
@@ -793,5 +800,5 @@ def test_an_adjustment_that_puts_a_section_back_takes_it_out_of_scope():
     assert body["proposal"]["section_types"] == ["risks"]
     assert (
         body["proposal"]["content_json"]["content"]
-        == merge_section(DOC, NEW_RISKS)["content"]
+        == merge_existing(DOC, NEW_RISKS)["content"]
     )
