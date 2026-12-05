@@ -508,8 +508,36 @@ def test_a_custom_section_the_version_does_not_hold_is_invalid():
 def test_versions_without_a_v2_document_offer_the_standard_sections():
     for document in (None, {"sections": []}, {"type": "doc", "content": "x"}):
         assert list(discussion_summary.section_titles(document)) == list(
-            discussion_summary.section_titles({"type": "doc", "content": []})
+            discussion_summary.section_titles(DOC)
         )
+
+
+def test_the_summary_offers_only_the_sections_the_version_has_in_order():
+    doc = copy.deepcopy(CUSTOM_DOC)
+    doc["content"] = [s for s in doc["content"] if s["attrs"]["type"] != "goals"]
+    titles = discussion_summary.section_titles(doc)
+    assert list(titles) == types(doc) and "goals" not in titles
+    enum = discussion_summary.response_schema(list(titles))["properties"][
+        "requested_changes"
+    ]["items"]["properties"]["section_type"]["enum"]
+    assert enum == [*types(doc), "whole_prd"]
+    with pytest.raises(AIError):  # a removed standard section is never named
+        discussion_summary.checked_summary(
+            summary_reply("goals"), {"C1": "id-1"}, titles
+        )
+
+
+def test_a_version_without_sections_offers_only_the_whole_prd():
+    titles = discussion_summary.section_titles({"type": "doc", "content": []})
+    assert titles == {}
+    enum = discussion_summary.response_schema(list(titles))["properties"][
+        "requested_changes"
+    ]["items"]["properties"]["section_type"]["enum"]
+    assert enum == ["whole_prd"]
+    summary = discussion_summary.checked_summary(
+        summary_reply("whole_prd"), {"C1": "id-1"}, titles
+    )
+    assert summary["requested_changes"][0]["section_title"] is None
 
 
 # --- generation over custom sections -----------------------------------------------

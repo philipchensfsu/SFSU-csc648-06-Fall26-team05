@@ -28,9 +28,10 @@ didn't contain are dropped, and an item left with none is dropped. Comment
 resolution isn't tracked anywhere, so the prompt forbids calling anything
 resolved; "unresolved_items" are points the comments themselves leave open.
 
-Sections (custom sections, 2026-12-04): a requested change may name one of
-the nine standard sections, a custom section the summarized version holds
-(by its custom_ key), or the whole PRD. The model gets each section's label,
+Sections (custom sections, 2026-12-04): a requested change may name a
+section the summarized version holds, standard or custom (by its custom_
+key), or the whole PRD. A standard section the version removed isn't
+offered. A version without a v2 document is offered the nine standard ones. The model gets each section's label,
 and every requested change comes back with section_title (the label, null
 for the whole PRD), so a custom section shows its name.
 """
@@ -153,7 +154,14 @@ def response_schema(section_keys=None) -> dict:
                 {
                     "section_type": {
                         "type": "string",
-                        "enum": [*(section_keys or section_types()), WHOLE_PRD],
+                        "enum": [
+                            *(
+                                section_types()
+                                if section_keys is None
+                                else section_keys
+                            ),
+                            WHOLE_PRD,
+                        ],
                     },
                     "change": text,
                 }
@@ -340,15 +348,24 @@ def build_prompt(prd: dict, version: dict, comments: list[dict]) -> str:
 
 
 def section_titles(document) -> dict[str, str]:
-    """Labels of the sections a requested change may name: the nine standard
-    ones, then the custom sections this version's document holds, by key.
-    A version without a v2 document (or none) has only the standard ones."""
-    titles = {t: section_title(t) for t in section_types()}
+    """Labels of the sections a requested change may name: the sections this
+    version's document holds, in document order, standard and custom alike.
+    A removed standard section isn't offered. A version without a v2 document
+    (or none) has the nine standard ones."""
     content = document.get("content") if isinstance(document, dict) else None
-    for section in content if isinstance(content, list) else []:
+    if (
+        document is None
+        or document.get("type") != "doc"
+        or not isinstance(content, list)
+    ):
+        return {t: section_title(t) for t in section_types()}
+    standard, titles = set(section_types()), {}
+    for section in content:
         attrs = section.get("attrs") if isinstance(section, dict) else None
         key = attrs.get("type") if isinstance(attrs, dict) else None
-        if is_custom_section_type(key) and isinstance(attrs.get("title"), str):
+        if key in standard:
+            titles[key] = section_title(key)
+        elif is_custom_section_type(key) and isinstance(attrs.get("title"), str):
             titles[key] = attrs["title"]
     return titles
 
