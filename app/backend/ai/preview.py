@@ -21,6 +21,13 @@ draft built from answers that have since changed is recorded but not
 staged, and the caller gets 409 intake_changed (provisional code: the
 frontend guide lists this signal as "to confirm").
 
+A generated draft replaces the whole document when accepted, and generation
+only writes the nine standard sections. So a PRD that holds custom sections
+is refused with 409 custom_sections_present before any limit or Gemini call,
+rather than offering a draft that would silently drop them (Marco,
+2026-12-04; a stopgap, not a generation redesign). Standard sections someone
+removed don't block it: a new draft has all nine, as before.
+
 Nothing here changes the PRD's content, revision, versions, status or
 durable context. Only the generation_record and the staged ai_proposal
 persist. Acceptance is A05, through the normal save, using the returned
@@ -46,6 +53,7 @@ from ai.generation import (
     generate_proposal,
 )
 from errors import ApiError
+from prd_document import is_custom_section_type
 
 logger = logging.getLogger("nautilus.ai")
 
@@ -61,6 +69,12 @@ INTAKE_CHANGED = (
     "intake_changed",
 )
 CANNOT_EDIT = (403, "You don't have permission to edit this PRD.", "forbidden")
+CUSTOM_SECTIONS_PRESENT = (
+    409,
+    "This PRD has custom sections, and a generated draft would replace them. "
+    "Ask the AI to revise the sections instead.",
+    "custom_sections_present",
+)
 
 
 @dataclass(frozen=True)
@@ -70,6 +84,7 @@ class PreviewState:
     revision: int
     inputs: GenerationInput
     fingerprint: str
+    has_custom_sections: bool = False
 
 
 def generate_preview(
@@ -89,6 +104,8 @@ def generate_preview(
     if before.revision != revision:
         raise ApiError(*STALE_REVISION)
     check_inputs(before.inputs)  # 422 intake_incomplete before any limit or Gemini call
+    if before.has_custom_sections:  # a draft would drop them; refuse before any cost
+        raise ApiError(*CUSTOM_SECTIONS_PRESENT)
 
     with usage_gate.admitted(user_client):
         try:
@@ -174,6 +191,17 @@ def load_state(user_client, prd_id: str) -> PreviewState:
         revision=row["revision"],
         inputs=inputs,
         fingerprint=_fingerprint(inputs, context[0] if context else None),
+        has_custom_sections=_has_custom_sections(row.get("content_json")),
+    )
+
+
+def _has_custom_sections(document) -> bool:
+    content = document.get("content") if isinstance(document, dict) else None
+    return any(
+        isinstance(section, dict)
+        and isinstance(section.get("attrs"), dict)
+        and is_custom_section_type(section["attrs"].get("type"))
+        for section in (content if isinstance(content, list) else [])
     )
 
 
