@@ -53,7 +53,7 @@ Tiptap writes defaults such as `colwidth: null`.
 | Node | Allowed children | Attributes | Status |
 |---|---|---|---|
 | `doc` | `section` (0 or more) | none | agreed |
-| `section` | `paragraph`, `heading`, `bulletList`, `orderedList`, `blockquote`, `table` (at least 1) | `type` (required, one of the nine) | agreed |
+| `section` | `paragraph`, `heading`, `bulletList`, `orderedList`, `blockquote`, `table` (at least 1) | `type` (required, one of the nine or a custom type); `title` (custom sections only, required there) | agreed (custom sections agreed 2026-12-04) |
 | `paragraph` | `text`, `hardBreak` (may be empty) | none | proposed |
 | `heading` | `text`, `hardBreak` (may be empty) | `level` (required, whole number 1-3) | agreed |
 | `bulletList` | `listItem` (at least 1) | none | agreed |
@@ -133,13 +133,35 @@ The fixtures are the full set of examples. Each file has a `description`, the `d
 with the exact `document_errors` (code and JSON Pointer path), plus, for valid documents, `generation_errors`
 and the expected `content_text`.
 
-- **`valid/`** (11): `empty_draft`, `minimal_single_section`, `ordered_subset`, `full_generated_draft`,
+- **`valid/`** (12): `empty_draft`, `minimal_single_section`, `ordered_subset`, `full_generated_draft`,
   `every_node_type`, `marks`, `tiptap_null_defaults`, `assumption_mark`, and three that are valid drafts but fail
   the generation checks. `assumption_mark` is valid in a save and fails the generation checks too.
-- **`invalid/`** (37): one problem each, such as the v1 shape, a stray `description` key, sections out of order
+- **`valid/custom_sections`**: two custom sections among standard ones (see "Custom sections" below).
+- **`invalid/`** (43): one problem each, such as the v1 shape, a stray `description` key, sections out of order
   or repeated, images and code blocks, strike/code/textStyle, `citation`, merged table cells, a cell with two
   column widths, `javascript:`/relative/missing links, bad `generation_record_id`s, empty text, marks on a hard
   break, and one with several errors at once.
+
+### Custom sections (agreed)
+
+Decided by Vineela (2026-12-03), agreed by Marco (2026-12-04). A PRD may hold sections a person names:
+
+- `attrs.type` is `custom_` plus 8 lowercase hex digits (`^custom_[0-9a-f]{8}$`), a stable key the editor makes
+  once. Comments, `changed_sections` and events keep keying sections by type, so renaming keeps them attached.
+- `attrs.title` is the name: 1–80 characters, one line, no leading or trailing spaces. Only custom sections have
+  one (`missing_attr` without it); a standard section's label still comes from its type (`invalid_attr` if it has
+  a non-null title).
+- Custom sections may sit anywhere; standard sections keep the standard order around them. Each type appears at
+  most once (`duplicate_section`), and a PRD has at most 20 (`too_many_custom_sections`).
+- `content_text` labels a custom section with its title. Generation output may not hold one
+  (`custom_section_not_allowed`).
+- AI editing (chat revisions, review suggestions and alternatives, `/ai-edit`) may change the content of the
+  sections a document already has, custom ones included, and never adds, removes, renames or reorders a section:
+  the model returns only `attrs.type`, and the saved attrs (the title) are kept. Initial generation still writes
+  the nine standard sections and is refused (409 `custom_sections_present`) on a PRD that has custom sections.
+- Fixtures: `valid/custom_sections`, and `invalid/` `custom_section_missing_title`, `custom_section_bad_type`,
+  `custom_section_blank_title`, `standard_section_with_title`, `duplicate_custom_section`,
+  `too_many_custom_sections`.
 
 ## 6. Validation profiles and errors
 
@@ -168,7 +190,8 @@ Each error is `{code, path, message}`. `path` is a JSON Pointer into the documen
 name types and attributes but never echo long submitted values. Document error codes: `invalid_type`,
 `legacy_format_v1`, `too_large`, `invalid_root`, `unknown_node`, `node_not_allowed`, `too_deep`, `unknown_key`,
 `missing_content`, `unknown_attr`, `missing_attr`, `invalid_attr`, `empty_text`, `marks_not_allowed`,
-`unknown_mark`, `mark_disabled`, `duplicate_mark`, `duplicate_section`, `section_order`, `too_many_errors`.
+`unknown_mark`, `mark_disabled`, `duplicate_mark`, `duplicate_section`, `section_order`,
+`too_many_custom_sections`, `too_many_errors`. The generation profile adds `custom_section_not_allowed`.
 Title codes (`validate_title`): `invalid_type`, `title_required`, `title_too_long`.
 
 ### content_text (proposed format)
@@ -331,7 +354,7 @@ something to work around.
 
 | Node or mark | Shapes in the fixtures | Fixture |
 |---|---|---|
-| `section` | `{"type": "problem"}` (one of the nine) | all |
+| `section` | `{"type": "problem"}` (one of the nine); `{"type": "custom_1a2b3c4d", "title": "Background"}` | all; `custom_sections` |
 | `heading` | `{"level": 1}`, `{"level": 2}`, `{"level": 3}` | `every_node_type` |
 | `orderedList` | `{"start": 1}`, `{"start": 3}` | `every_node_type`, `tiptap_null_defaults` |
 | `paragraph` | no `attrs`, or `{}` | `tiptap_null_defaults` |

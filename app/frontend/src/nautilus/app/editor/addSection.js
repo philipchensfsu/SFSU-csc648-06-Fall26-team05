@@ -18,3 +18,8 @@ export function withSection(sections, type) {
   const added = { id: type, title, html: "" };
   return at === -1 ? [...sections, added] : [...sections.slice(0, at), added, ...sections.slice(at)];
 }
+
+// `sections` without the one whose id is `id`.
+export function withoutSection(sections, id) {
+  return sections.filter((section) => section.id !== id);
+}

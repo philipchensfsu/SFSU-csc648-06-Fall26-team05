@@ -276,7 +276,7 @@ DECISION_ERRORS = {
     ),
     "invalid_section": (
         422,
-        "section_type must be null or one of the PRD's nine section types.",
+        "section_type must be null, a standard section type, or a custom section in this version.",
         "validation_error",
     ),
     "decision_already_made": (

@@ -27,6 +27,13 @@ names. The reply is checked against the schema here: references the input
 didn't contain are dropped, and an item left with none is dropped. Comment
 resolution isn't tracked anywhere, so the prompt forbids calling anything
 resolved; "unresolved_items" are points the comments themselves leave open.
+
+Sections (custom sections, 2026-12-04): a requested change may name a
+section the summarized version holds, standard or custom (by its custom_
+key), or the whole PRD. A standard section the version removed isn't
+offered. A version without a v2 document is offered the nine standard ones. The model gets each section's label,
+and every requested change comes back with section_title (the label, null
+for the whole PRD), so a custom section shows its name.
 """
 
 from __future__ import annotations
@@ -38,12 +45,12 @@ from collections.abc import Callable
 from ai import chat, records, usage_gate
 from ai.gemini_client import AIError, GeminiResult, generate_json, model_name
 from errors import ApiError
-from prd_document import section_title, section_types
+from prd_document import is_custom_section_type, section_title, section_types
 
 logger = logging.getLogger("nautilus.ai")
 
 # Recorded on generation_record. Bump when the instruction, layout or schema changes.
-PROMPT_VERSION = "prd-discussion-summary-v2"
+PROMPT_VERSION = "prd-discussion-summary-v3"  # v3: custom section labels and refs
 TRIGGER = "discussion_summary"
 
 # What goes to the model: the newest comments that fit both limits (comments
@@ -86,7 +93,9 @@ Reply in the response schema:
   one or two sentence summary.
 - open_questions: questions the comments ask that no later comment answers.
 - requested_changes: concrete changes the comments ask for, each on the
-  section it concerns (use "whole_prd" when it isn't one section).
+  section it concerns, named by its key in section_titles (a key like
+  custom_1a2b3c4d is a section the team named; its value is that name). Use
+  "whole_prd" when it isn't one section.
 - unresolved_items: disagreements, concerns or requests the comments leave
   open.
 Give at most 10 items per list. Every item lists in "refs" the references
@@ -103,8 +112,10 @@ without Markdown.
 """
 
 
-def response_schema() -> dict:
-    """Return the JSON schema for the discussion summary.
+def response_schema(section_keys=None) -> dict:
+    """Return the JSON schema for the discussion summary. section_keys are
+    the sections a requested change may name (default: the nine standard
+    ones); whole_prd is always allowed.
 
     Array sizes are checked in code instead, because Gemini rejects this schema
     when they are in it.
@@ -143,7 +154,14 @@ def response_schema() -> dict:
                 {
                     "section_type": {
                         "type": "string",
-                        "enum": [*section_types(), WHOLE_PRD],
+                        "enum": [
+                            *(
+                                section_types()
+                                if section_keys is None
+                                else section_keys
+                            ),
+                            WHOLE_PRD,
+                        ],
                     },
                     "change": text,
                 }
@@ -188,6 +206,7 @@ def summarize_discussion(
         return _response(None, 0, [], _empty_summary(), None)
 
     comments, total = _load_comments(user_client, prd_id, version["id"])
+    titles = section_titles(version.get("content_json"))
     if not comments:
         return _response(version, total, [], _empty_summary(), None)
 
@@ -200,10 +219,12 @@ def summarize_discussion(
             result = calls(
                 build_prompt(prd, version, comments),
                 system_instruction=SYSTEM_INSTRUCTION,
-                response_schema=response_schema(),
+                response_schema=response_schema(list(titles)),
                 max_output_tokens=MAX_OUTPUT_TOKENS,
             )
-            summary = checked_summary(result, {c["ref"]: c["id"] for c in comments})
+            summary = checked_summary(
+                result, {c["ref"]: c["id"] for c in comments}, titles
+            )
         except AIError as exc:
             _record_failure(service_client, actor_id, prd_id, revision, calls, exc.code)
             raise
@@ -242,7 +263,7 @@ def _load_version(user_client, prd: dict, version_id: str | None) -> dict | None
         return None
     rows = (
         user_client.table("prd_version")
-        .select("id, version_no")
+        .select("id, version_no, content_json")
         .eq("id", wanted)
         .eq("prd_id", prd["id"])
         .execute()
@@ -312,7 +333,7 @@ def build_prompt(prd: dict, version: dict, comments: list[dict]) -> str:
         "title": prd["title"],
         "description": prd.get("description") or "",
         "version_no": version["version_no"],
-        "section_titles": {t: section_title(t) for t in section_types()},
+        "section_titles": section_titles(version.get("content_json")),
         "comments": [
             {
                 "ref": c["ref"],
@@ -326,6 +347,29 @@ def build_prompt(prd: dict, version: dict, comments: list[dict]) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2)
 
 
+def section_titles(document) -> dict[str, str]:
+    """Labels of the sections a requested change may name: the sections this
+    version's document holds, in document order, standard and custom alike.
+    A removed standard section isn't offered. A version without a v2 document
+    (or none) has the nine standard ones."""
+    content = document.get("content") if isinstance(document, dict) else None
+    if (
+        document is None
+        or document.get("type") != "doc"
+        or not isinstance(content, list)
+    ):
+        return {t: section_title(t) for t in section_types()}
+    standard, titles = set(section_types()), {}
+    for section in content:
+        attrs = section.get("attrs") if isinstance(section, dict) else None
+        key = attrs.get("type") if isinstance(attrs, dict) else None
+        if key in standard:
+            titles[key] = section_title(key)
+        elif is_custom_section_type(key) and isinstance(attrs.get("title"), str):
+            titles[key] = attrs["title"]
+    return titles
+
+
 # Each list: (name, text fields, how to read one item).
 _LISTS = {
     "themes": ("title", "summary"),
@@ -335,10 +379,16 @@ _LISTS = {
 }
 
 
-def checked_summary(result: GeminiResult, refs: dict[str, str]) -> dict:
+def checked_summary(
+    result: GeminiResult, refs: dict[str, str], titles: dict[str, str] | None = None
+) -> dict:
     """The reply as the API returns it, with references mapped to comment ids.
     A reply of the wrong shape is ai_invalid_output; references the input
-    didn't contain are dropped, and so is an item left with none."""
+    didn't contain are dropped, and so is an item left with none. titles are
+    the sections a requested change may name (section_titles); any other
+    section, such as a custom key the version doesn't hold, is
+    ai_invalid_output."""
+    titles = titles if titles is not None else section_titles(None)
     data = result.data
     if not isinstance(data, dict) or any(
         not isinstance(data.get(name), list) for name in _LISTS
@@ -365,9 +415,14 @@ def checked_summary(result: GeminiResult, refs: dict[str, str]) -> dict:
             out = {field: item[field].strip() for field in fields}
             if name == "requested_changes":
                 section = item.get("section_type")
-                if section != WHOLE_PRD and section not in section_types():
+                if section != WHOLE_PRD and section not in titles:
                     _invalid(result)
-                out = {"section_type": None if section == WHOLE_PRD else section, **out}
+                whole = section == WHOLE_PRD
+                out = {
+                    "section_type": None if whole else section,
+                    "section_title": None if whole else titles[section],
+                    **out,
+                }
             kept.append({**out, "comment_ids": ids[:MAX_REFS_PER_ITEM]})
         summary[name] = kept[
             :MAX_ITEMS

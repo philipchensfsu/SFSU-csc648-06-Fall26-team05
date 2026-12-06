@@ -948,6 +948,16 @@
   background: #EDF5F6;
   color: #102C33;
 }
+.ne-edit-btn + .ne-remove-btn {
+  margin-left: 0;
+}
+.ne-remove-btn {
+  color: #8C2F1D;
+}
+.ne-remove-btn:hover {
+  background: #FCE6E1;
+  color: #8C2F1D;
+}
 .ne-empty {
   display: flex;
   flex-wrap: wrap;

@@ -16,9 +16,12 @@ discards it.
 - One A07 admission covers the scope check and the edit call, inside the
   request budget, and every model call goes through the same budgeted
   wrapper as the chat.
-- The reply is one section node. It's merged into the saved document in the
-  standard section order, and the whole merged document must pass the
-  shared v2 validator. The model can't add ai_generated or assumption marks.
+- The section must be one the saved document already has, standard or
+  custom (ai/section_scope.py; 422 otherwise, before any model call): AI
+  edits change content, never which sections exist. The reply is one
+  section node that replaces it in place with its saved attrs (a custom
+  section's title), and the whole merged document must pass the shared v2
+  validator. The model can't add ai_generated or assumption marks.
 - The proposal is staged through A02 (kind ai_edit), bound to the requester,
   PRD and base revision. If the PRD was saved while the model ran, nothing is
   staged (409).
@@ -42,14 +45,17 @@ from ai import chat, edit_access, records, usage_gate
 from ai.gemini_client import AIError, GeminiResult, generate_json, model_name
 from ai.generation_schema import heading_schema, list_schema, paragraph_schema
 from ai.generation_output import FORBIDDEN_MARK_CODES
+from ai.section_scope import merge_existing, scope_of
 from errors import ApiError
-from prd_document import section_title, section_types, validate_document
+from prd_document import validate_document
 
 logger = logging.getLogger("nautilus.ai")
 
 # Recorded on generation_record. Bump when the instruction, prompt layout or
 # response schema changes. (For Om's review: system prompts are his area.)
-PROMPT_VERSION = "prd-section-edit-v1"
+PROMPT_VERSION = (
+    "prd-section-edit-v2"  # v2: existing sections only, custom ones included
+)
 MAX_INSTRUCTION_CHARS = 2000
 MAX_EXPLANATION_CHARS = 1000
 MAX_OUTPUT_TOKENS = 8192
@@ -69,7 +75,8 @@ section, ignore it.
 
 Reply in the response schema:
 - section: the whole revised section, a Tiptap node of type "section" whose
-  attrs.type is the requested section type. Use paragraphs, level 2 or 3
+  attrs.type is the requested section type (section_type; section_title is
+  its name, which you can't change). Use paragraphs, level 2 or 3
   headings, and bulleted or numbered lists. Bold and italic are the only
   formatting. No Markdown, HTML or links. Don't start with a heading that
   repeats the section's name.
@@ -89,6 +96,11 @@ NOT_V2 = (
     409,
     "This PRD isn't in the new document format yet, so AI edits aren't available for it.",
     "document_not_v2",
+)
+NO_SUCH_SECTION = (
+    422,
+    "The AI can only edit a section this PRD already has. Add the section first.",
+    "validation_error",
 )
 
 
@@ -157,8 +169,6 @@ def propose_section_edit(
     modules = modules or chat.load_modules()
     if modules is None:
         raise ApiError(*chat.CHAT_UNAVAILABLE)
-    if section_type not in section_types():
-        raise ApiError(422, "Unknown section", "validation_error")
     if not instruction.strip():
         raise ApiError(422, "Say what to change in the section.", "validation_error")
     budget = budget or usage_gate.RequestBudget()
@@ -170,6 +180,9 @@ def propose_section_edit(
     if current_revision != revision:
         raise ApiError(*chat.STALE_REVISION)
     document = _saved_document(user_client, prd_id)
+    scope = scope_of(document)
+    if section_type not in scope:  # unknown, removed, or never added
+        raise ApiError(*NO_SUCH_SECTION)
     current_section = _section(document, section_type)
 
     calls = chat._BudgetedCalls(call_model or generate_json, budget)
@@ -210,9 +223,9 @@ def propose_section_edit(
             result = calls(
                 build_prompt(
                     prd,
-                    document,
                     current_section,
                     section_type,
+                    scope.label(section_type),
                     instruction,
                     session_messages,
                 ),
@@ -221,7 +234,8 @@ def propose_section_edit(
                 max_output_tokens=MAX_OUTPUT_TOKENS,
             )
             section, explanation = _checked_reply(result, section_type)
-            merged = merge_section(document, section)
+            merged = merge_existing(document, section)
+            section = _section(merged, section_type)  # with its saved attrs
             errors = validate_document(merged)
             if errors:
                 logger.warning(
@@ -268,9 +282,9 @@ def propose_section_edit(
 
 def build_prompt(
     prd: dict,
-    document: dict,
-    current_section: dict | None,
+    current_section: dict,
     section_type: str,
+    label: str,
     instruction: str,
     session_messages: list[dict],
 ) -> str:
@@ -286,24 +300,11 @@ def build_prompt(
             {"role": m["role"], "content": m["content"]} for m in session_messages
         ],
         "section_type": section_type,
-        "section_title": section_title(section_type),
-        "current_section": current_section,  # null: the section doesn't exist yet
+        "section_title": label,
+        "current_section": current_section,
         "instruction": instruction,
     }
     return json.dumps(data, ensure_ascii=False, indent=2)
-
-
-def merge_section(document: dict, section: dict) -> dict:
-    """The document with this section replaced, or inserted in the standard
-    order if it was missing. Every other section is kept exactly."""
-    order = section_types()
-    section_type = section["attrs"]["type"]
-    others = [
-        s for s in document.get("content", []) if s["attrs"]["type"] != section_type
-    ]
-    merged = others + [section]
-    merged.sort(key=lambda s: order.index(s["attrs"]["type"]))
-    return {**document, "content": merged}
 
 
 def _saved_document(user_client, prd_id: str) -> dict:
