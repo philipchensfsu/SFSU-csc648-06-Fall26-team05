@@ -27,7 +27,13 @@ from ai.section_scope import merge_existing, require_sections, scope_of
 from errors import ApiError
 from prd_document import validate_document
 from prd_save import save_prd
-from test_chat_revision import revise
+from test_chat_revision import (
+    AdjustService,
+    OwnerAwareUser,
+    adjust,
+    pending_row,
+    revise,
+)
 from test_section_edit import (
     ACTOR,
     DOC,
@@ -288,6 +294,68 @@ def test_accepting_cannot_also_change_another_custom_section():
     assert info.value.code == "proposal_scope"
 
 
+def custom_pending_row():
+    """A pending chat revision of CUSTOM_DOC that changed Rollout Plan."""
+    return pending_row(
+        content={
+            "section_types": [ROLLOUT],
+            "sections": [merge_existing(CUSTOM_DOC, NEW_ROLLOUT)["content"][2]],
+            "content_json": merge_existing(CUSTOM_DOC, NEW_ROLLOUT),
+        }
+    )
+
+
+def test_adjusting_a_pending_custom_section_edit_keeps_it_in_document_order():
+    new_background = {
+        **NEW_ROLLOUT,
+        "attrs": {"type": BACKGROUND, "title": "Renamed?"},  # a title is ignored
+    }
+    service = AdjustService(custom_pending_row())
+    call_model = model(reply=chat_reply(NEW_GOALS, new_background))
+    body = adjust(
+        OwnerAwareUser(content=copy.deepcopy(CUSTOM_DOC)), service, call_model
+    )
+    proposal = body["proposal"]
+    # The pending Rollout Plan change stays; Background and goals are added,
+    # listed in document order (not the nine standard types' order).
+    assert proposal["section_types"] == [BACKGROUND, ROLLOUT, "goals"]
+    assert [s["attrs"]["type"] for s in proposal["sections"]] == [
+        BACKGROUND,
+        ROLLOUT,
+        "goals",
+    ]
+    merged = proposal["content_json"]
+    assert validate_document(merged) == []
+    assert types(merged) == types(CUSTOM_DOC)
+    assert [s["attrs"].get("title") for s in merged["content"]] == [
+        s["attrs"].get("title") for s in CUSTOM_DOC["content"]
+    ]
+    assert merged["content"][2]["content"] == NEW_ROLLOUT["content"]
+    # The adjust call sees the pending document's sections with their names.
+    sent = call_model.calls[1]
+    assert enum_of(sent["response_schema"]) == types(CUSTOM_DOC)
+    assert json.loads(sent["prompt"])["section_titles"][ROLLOUT] == "Rollout Plan"
+    assert sent["system_instruction"] == chat_revision.ADJUST_SYSTEM_INSTRUCTION
+    assert service.retired == ["pp-1"]
+
+
+def test_accepting_an_adjusted_custom_section_edit_covers_both_sections():
+    service = AdjustService(custom_pending_row())
+    adjust(
+        OwnerAwareUser(content=copy.deepcopy(CUSTOM_DOC)),
+        service,
+        model(reply=chat_reply({**NEW_ROLLOUT, "attrs": {"type": BACKGROUND}})),
+    )
+    proposal = service.records[-1]["p_proposal_content"]
+    accepting = AcceptService(proposal)
+    accept(accepting, copy.deepcopy(proposal["content_json"]))
+    saved = accepting.calls[0]["p_content_json"]
+    marked = [
+        s["attrs"]["type"] for s in saved["content"] if "ai_generated" in json.dumps(s)
+    ]
+    assert marked == [BACKGROUND, ROLLOUT]
+
+
 # --- review suggestions (E12) and alternatives (feature 09) -----------------------
 
 
@@ -508,8 +576,36 @@ def test_a_custom_section_the_version_does_not_hold_is_invalid():
 def test_versions_without_a_v2_document_offer_the_standard_sections():
     for document in (None, {"sections": []}, {"type": "doc", "content": "x"}):
         assert list(discussion_summary.section_titles(document)) == list(
-            discussion_summary.section_titles({"type": "doc", "content": []})
+            discussion_summary.section_titles(DOC)
         )
+
+
+def test_the_summary_offers_only_the_sections_the_version_has_in_order():
+    doc = copy.deepcopy(CUSTOM_DOC)
+    doc["content"] = [s for s in doc["content"] if s["attrs"]["type"] != "goals"]
+    titles = discussion_summary.section_titles(doc)
+    assert list(titles) == types(doc) and "goals" not in titles
+    enum = discussion_summary.response_schema(list(titles))["properties"][
+        "requested_changes"
+    ]["items"]["properties"]["section_type"]["enum"]
+    assert enum == [*types(doc), "whole_prd"]
+    with pytest.raises(AIError):  # a removed standard section is never named
+        discussion_summary.checked_summary(
+            summary_reply("goals"), {"C1": "id-1"}, titles
+        )
+
+
+def test_a_version_without_sections_offers_only_the_whole_prd():
+    titles = discussion_summary.section_titles({"type": "doc", "content": []})
+    assert titles == {}
+    enum = discussion_summary.response_schema(list(titles))["properties"][
+        "requested_changes"
+    ]["items"]["properties"]["section_type"]["enum"]
+    assert enum == ["whole_prd"]
+    summary = discussion_summary.checked_summary(
+        summary_reply("whole_prd"), {"C1": "id-1"}, titles
+    )
+    assert summary["requested_changes"][0]["section_title"] is None
 
 
 # --- generation over custom sections -----------------------------------------------
