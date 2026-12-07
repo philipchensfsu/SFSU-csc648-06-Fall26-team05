@@ -172,7 +172,7 @@ def test_the_prompt_carries_the_conversation_and_instruction_as_data():
     assert [m["role"] for m in data["recent_conversation"]] == ["user", "assistant"]
     assert data["document"] == DOC and "goals" in data["section_titles"]
     assert main_call["system_instruction"] == chat_revision.SYSTEM_INSTRUCTION
-    assert main_call["response_schema"]["properties"]["sections"]["maxItems"] == 9
+    assert "maxItems" not in main_call["response_schema"]["properties"]["sections"]
 
 
 @pytest.mark.parametrize(

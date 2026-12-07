@@ -38,7 +38,7 @@ def test_limits_are_checked_first(overrides):
     assert (info.value.status_code, info.value.code) == (422, "validation_error")
 
 
-def test_the_schema_allows_only_the_documents_own_sections_once_each_at_most():
+def test_the_schema_allows_only_the_documents_own_sections_without_a_count_cap():
     scope = scope_of(
         {
             "type": "doc",
@@ -54,7 +54,8 @@ def test_the_schema_allows_only_the_documents_own_sections_once_each_at_most():
     )
     schema = review_suggestion.response_schema(scope)
     sections = schema["properties"]["sections"]
-    assert sections["maxItems"] == 2
+    # No maxItems: Gemini rejects the schema with it once a PRD has 11+ sections.
+    assert "maxItems" not in sections and sections["minItems"] == 1
     assert sections["items"]["properties"]["attrs"]["properties"]["type"]["enum"] == [
         "problem",
         "custom_1a2b3c4d",
