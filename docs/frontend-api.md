@@ -1056,7 +1056,7 @@ Not on `develop` yet. Shapes can still change in review; each PR updates its ent
 
 ### Custom sections (PR: custom sections backend)
 
-A PRD may hold sections a person names, besides the nine standard ones. The editor UI for them comes in a later PR.
+A PRD may hold sections a person names, besides the nine standard ones. In the editor, **Add section** offers "Custom section…" with a name (it goes at the end; at most 20), and a custom section has **Rename** next to Edit and Remove. Both are saved with Save, like any edit.
 
 - **In the document** (`content_json`): a custom section is
   `{ "type": "section", "attrs": { "type": "custom_1a2b3c4d", "title": "Rollout Plan" }, "content": [ … ] }`.

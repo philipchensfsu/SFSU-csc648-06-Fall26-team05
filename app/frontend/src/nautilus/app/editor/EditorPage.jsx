@@ -13,8 +13,20 @@ import { ReapprovalDialog } from "./ReapprovalDialog";
 import { ApprovalsCard, YourReviewCard } from "./ReviewPanel";
 import { SubmitReviewDialog } from "./SubmitReviewDialog";
 import { AddSectionDialog } from "./AddSectionDialog";
-import { missingSections, withSection, withoutSection } from "./addSection";
+import {
+  MAX_CUSTOM_SECTIONS,
+  MAX_CUSTOM_TITLE,
+  customCount,
+  missingSections,
+  newCustomId,
+  renamedSection,
+  withCustomSection,
+  withSection,
+  withoutSection,
+} from "./addSection";
 import { RemoveSectionDialog } from "./RemoveSectionDialog";
+import { NameDialog } from "../dialogs";
+import { isCustomSectionType } from "./schema";
 import { approvalProgress, editedWhen, formatDate } from "../format";
 import { IconClock, IconPencil, IconPeople, IconPlus, IconTrash, IconX } from "../icons";
 import { Alert, MenuButton, Modal, StatusChip } from "../ui";
@@ -288,6 +300,8 @@ function EditorPage({
   const [addingSection, setAddingSection] = useState(false);
   // The section waiting on "Remove this section?".
   const [removing, setRemoving] = useState(null);
+  // The custom section waiting on "Rename section".
+  const [renaming, setRenaming] = useState(null);
   const [currentId, setCurrentId] = useState(() => prd.sections?.[0]?.id ?? null);
   const editable = useRef(null);
   const docRef = useRef(null);
@@ -357,6 +371,11 @@ function EditorPage({
     [doc.sections],
   );
   const missing = useMemo(() => missingSections(doc.sections), [doc.sections]);
+  const canAddCustom = customCount(doc.sections) < MAX_CUSTOM_SECTIONS;
+  const sectionTitles = useMemo(
+    () => Object.fromEntries(doc.sections.filter((s) => isCustomSectionType(s.id)).map((s) => [s.id, s.title])),
+    [doc.sections],
+  );
   const emptyIds = useMemo(
     () => new Set(doc.sections.filter((section) => isEmptyHtml(section.html)).map((section) => section.id)),
     [doc.sections],
@@ -524,6 +543,20 @@ function EditorPage({
     setDoc((current) => ({ ...current, sections: withSection(current.sections, type) }));
     setAddingSection(false);
     startEdit(type);
+  }
+
+  // Adds an empty custom section at the end and opens it for writing. Its
+  // key is made here, once; renaming keeps it, so comments stay attached.
+  function addCustomSection(title) {
+    const id = newCustomId(doc.sections);
+    setDoc((current) => ({ ...current, sections: withCustomSection(current.sections, id, title) }));
+    setAddingSection(false);
+    startEdit(id);
+  }
+
+  // Renames a custom section in place; saved with Save, like any other edit.
+  function renameSection(id, title) {
+    setDoc((current) => ({ ...current, sections: renamedSection(current.sections, id, title) }));
   }
 
   // Takes a section out of the document; it leaves the PRD with Save.
@@ -1465,6 +1498,16 @@ function EditorPage({
                         Edit
                       </button>
                     ) : null}
+                    {canEdit && !isEditing && isCustomSectionType(section.id) ? (
+                      <button
+                        type="button"
+                        className="ne-edit-btn"
+                        aria-label={`Rename ${section.title}`}
+                        onClick={() => setRenaming(section)}
+                      >
+                        Rename
+                      </button>
+                    ) : null}
                     {canEdit && !isEditing ? (
                       <button
                         type="button"
@@ -1482,7 +1525,7 @@ function EditorPage({
               );
             })}
 
-            {canEdit && missing.length ? (
+            {canEdit && (missing.length || canAddCustom) ? (
               <button type="button" className="ne-add-section" onClick={() => setAddingSection(true)}>
                 <IconPlus size={15} />
                 Add section
@@ -1564,6 +1607,7 @@ function EditorPage({
               onSuggestOptions={canSuggestOptions ? requestFeedbackOptions : undefined}
               ownerView={prd.myRole === "owner"}
               currentVersionNo={versionNo}
+              sectionTitles={sectionTitles}
               onRefresh={onRetryDetail}
               userId={userId}
               id={`${ids}-panel-comments`}
@@ -1731,8 +1775,23 @@ function EditorPage({
       <AddSectionDialog
         open={addingSection}
         missing={missing}
+        canAddCustom={canAddCustom}
         onAdd={addSection}
+        onAddCustom={addCustomSection}
         onClose={() => setAddingSection(false)}
+      />
+
+      <NameDialog
+        key={renaming?.id ?? "rename"}
+        open={Boolean(renaming)}
+        title={renaming ? `Rename ${renaming.title}` : "Rename section"}
+        label="Section name"
+        initialValue={renaming?.title ?? ""}
+        hint="Comments on this section stay with it. The new name is saved with Save."
+        submitLabel="Rename"
+        maxLength={MAX_CUSTOM_TITLE}
+        onSubmit={(title) => renameSection(renaming.id, title)}
+        onClose={() => setRenaming(null)}
       />
 
       <RemoveSectionDialog
