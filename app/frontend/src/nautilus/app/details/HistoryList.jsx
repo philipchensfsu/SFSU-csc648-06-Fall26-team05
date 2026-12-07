@@ -50,7 +50,16 @@ function RemovedReviewers({ rounds }) {
 //                   reviewers taken off each version's rounds
 //   currentVersionId  the PRD's current version, marked and not compared
 //   onView(id), onCompare(id), onLoadMore(), onRetry()
-export default function HistoryList({ versions, rounds = [], currentVersionId, onView, onCompare, onLoadMore, onRetry }) {
+export default function HistoryList({
+  versions,
+  rounds = [],
+  currentVersionId,
+  sectionTitles = {},
+  onView,
+  onCompare,
+  onLoadMore,
+  onRetry,
+}) {
   const { items, nextCursor, loading, error } = versions;
   const people = contributors(items);
 
@@ -111,7 +120,7 @@ export default function HistoryList({ versions, rounds = [], currentVersionId, o
                 {changed.length ? (
                   <ul className="nd-sections" aria-label="Changed sections">
                     {changed.map((type) => (
-                      <li key={type}>{sectionLabel(type)}</li>
+                      <li key={type}>{sectionLabel(type, sectionTitles)}</li>
                     ))}
                   </ul>
                 ) : null}

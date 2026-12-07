@@ -19,6 +19,12 @@ describe("summaryGroups", () => {
       summaryGroups({ requested_changes: [{ section_type: sectionType, change: "x", comment_ids: [] }] })[0].items[0];
     expect(changes("goals").heading).toBe("Goals");
     expect(changes(null).heading).toBe("Whole PRD");
+    const custom = summaryGroups({
+      requested_changes: [
+        { section_type: "custom_1a2b3c4d", section_title: "Rollout Plan", change: "x", comment_ids: [] },
+      ],
+    });
+    expect(custom[0].items[0].heading).toBe("Rollout Plan");
   });
 
   it("copes with a missing summary", () => {

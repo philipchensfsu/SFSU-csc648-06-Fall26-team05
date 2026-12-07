@@ -3,7 +3,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { describeGenerationError, isAiUnavailable, isDraftOutOfDate } from "./aiDraft";
+import { describeGenerationError, isAiUnavailable, isDraftOutOfDate, isGenerationBlocked } from "./aiDraft";
 import EditorPage from "./EditorPage";
 import { api } from "../../../../lib/api";
 
@@ -142,6 +142,9 @@ describe("generation errors", () => {
     expect(describeGenerationError({ code: "ai_cooldown" })).not.toContain("Try again in");
     expect(describeGenerationError({ code: "intake_incomplete" })).toContain("need answers first");
     expect(describeGenerationError({ code: "intake_changed" })).toContain("Generate it again");
+    expect(describeGenerationError({ code: "custom_sections_present" })).toContain("remove them");
+    expect(isGenerationBlocked({ code: "custom_sections_present" })).toBe(true);
+    expect(isGenerationBlocked({ code: "ai_cooldown" })).toBe(false);
   });
 
   it("falls back to the backend's sentence", () => {

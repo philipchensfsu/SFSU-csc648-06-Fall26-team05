@@ -7,6 +7,13 @@ export function isAiUnavailable(error) {
   return UNAVAILABLE.has(error?.code);
 }
 
+// Generating would replace the whole PRD and drop its custom sections, so the
+// server refuses it (409 custom_sections_present). Retrying can't help, and
+// "Start from my answers" would drop them too, so the screen offers neither.
+export function isGenerationBlocked(error) {
+  return error?.code === "custom_sections_present";
+}
+
 // The reasons worth wording ourselves; anything else shows the backend's own
 // sentence, which is written to be shown as-is.
 export function describeGenerationError(error) {
@@ -24,6 +31,8 @@ export function describeGenerationError(error) {
       return "The AI couldn’t write a usable draft this time. Try again.";
     case "intake_changed":
       return "Your interview answers changed while the draft was being written. Generate it again to use them.";
+    case "custom_sections_present":
+      return "This PRD has custom sections, and a new draft would replace the whole PRD and remove them. Open the editor and ask Nautilus to revise the sections instead.";
     case "intake_incomplete":
       return "The problem, target users and goals questions need answers first. Go back to your answers to finish them.";
     default:

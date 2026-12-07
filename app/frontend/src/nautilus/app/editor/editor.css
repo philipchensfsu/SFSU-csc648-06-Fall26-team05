@@ -948,7 +948,8 @@
   background: #EDF5F6;
   color: #102C33;
 }
-.ne-edit-btn + .ne-remove-btn {
+/* Only the first button in a section head is pushed right; the rest (Rename, Remove) follow it. */
+.ne-edit-btn + .ne-edit-btn {
   margin-left: 0;
 }
 .ne-remove-btn {
