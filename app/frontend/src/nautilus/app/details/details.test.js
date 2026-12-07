@@ -5,6 +5,7 @@ import {
   activityLink,
   canMoveWorkStatus,
   contributors,
+  customTitles,
   originLabel,
   priorityLabel,
   sectionLabel,
@@ -31,6 +32,20 @@ describe("version wording", () => {
   it("labels section types, and keeps an unknown one as is", () => {
     expect(sectionLabel("success_metrics")).toBe("Success metrics");
     expect(sectionLabel("something_new")).toBe("something_new");
+  });
+
+  it("names custom sections from the document, or as a custom section once removed", () => {
+    const titles = customTitles({
+      type: "doc",
+      content: [
+        { type: "section", attrs: { type: "problem" }, content: [] },
+        { type: "section", attrs: { type: "custom_1a2b3c4d", title: "Rollout Plan" }, content: [] },
+      ],
+    });
+    expect(titles).toEqual({ custom_1a2b3c4d: "Rollout Plan" });
+    expect(sectionLabel("custom_1a2b3c4d", titles)).toBe("Rollout Plan");
+    expect(sectionLabel("custom_00ff00ff", titles)).toBe("Custom section");
+    expect(customTitles(null)).toEqual({});
   });
 
   it("lists contributors by number of saves, then name, skipping deleted accounts", () => {

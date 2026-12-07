@@ -207,7 +207,8 @@ describe("EditorPage adding a section", () => {
     const select = host.querySelector("dialog select");
     const options = [...select.options].map((option) => option.textContent);
     expect(options).not.toContain("Problem Statement");
-    expect(options).toHaveLength(8);
+    expect(options).toHaveLength(9); // the eight missing ones, then a custom section
+    expect(options.at(-1)).toBe("Custom section…");
 
     await act(async () => {
       const setValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
@@ -219,10 +220,91 @@ describe("EditorPage adding a section", () => {
     expect(host.textContent).toContain("Editing");
   });
 
-  it("isn't offered once all nine sections are there", async () => {
+  it("offers only a custom section once all nine are there", async () => {
     const all = SECTION_TYPES.map(([id, title]) => ({ id, title, html: "<p>Text.</p>" }));
     await show({ detail: allowed, prd: { ...prd, sections: all } });
+    await act(async () => buttonNamed("Add section").click());
+    const options = [...host.querySelector("dialog select").options].map((option) => option.textContent);
+    expect(options).toEqual(["Custom section…"]);
+  });
+
+  it("isn't offered once all nine and 20 custom sections are there", async () => {
+    const all = SECTION_TYPES.map(([id, title]) => ({ id, title, html: "<p>Text.</p>" }));
+    const custom = Array.from({ length: 20 }, (_, i) => ({
+      id: `custom_${String(i).padStart(8, "0")}`,
+      title: `Topic ${i}`,
+      html: "<p>Text.</p>",
+    }));
+    await show({ detail: allowed, prd: { ...prd, sections: [...all, ...custom] } });
     expect(buttonNamed("Add section")).toBeUndefined();
+  });
+});
+
+describe("EditorPage custom sections", () => {
+  const headings = () => [...host.querySelectorAll(".ne-section-title")].map((h) => h.textContent);
+  const renameButton = (title) => host.querySelector(`button[aria-label="Rename ${title}"]`);
+  const withCustom = {
+    ...prd,
+    sections: [...prd.sections, { id: "custom_1a2b3c4d", title: "Rollout Plan", html: "<p>Pilot.</p>" }],
+  };
+
+  async function pick(value) {
+    const select = host.querySelector("dialog[open] select");
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
+      setValue.call(select, value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  async function type(text) {
+    const input = host.querySelector("dialog[open] input");
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      setValue.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  it("adds a named custom section at the end and saves it with a new key and its name", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    await show({ detail: allowed, onSave });
+    await act(async () => buttonNamed("Add section").click());
+    await pick("custom");
+    await act(async () => host.querySelector("dialog[open] form").requestSubmit());
+    expect(host.querySelector("dialog[open]").textContent).toContain("Section name is required.");
+
+    await type("  Rollout   Plan ");
+    await act(async () => host.querySelector("dialog[open] form").requestSubmit());
+    expect(headings()).toEqual(["Problem", "Rollout Plan"]);
+    expect(host.textContent).toContain("Editing");
+
+    await act(async () => buttonNamed("Done").click());
+    await act(async () => buttonNamed("Save").click());
+    const [problem, custom] = onSave.mock.calls[0][0].contentJson.content;
+    expect(problem.attrs).toEqual({ type: "problem" });
+    expect(custom.attrs.type).toMatch(/^custom_[0-9a-f]{8}$/);
+    expect(custom.attrs.title).toBe("Rollout Plan");
+  });
+
+  it("renames only custom sections, keeping the key", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    await show({ detail: allowed, prd: withCustom, onSave });
+    expect(renameButton("Problem")).toBeNull();
+    await act(async () => renameButton("Rollout Plan").click());
+    expect(host.querySelector("dialog[open] input").value).toBe("Rollout Plan");
+    await type("Launch Plan");
+    await act(async () => host.querySelector("dialog[open] form").requestSubmit());
+    expect(headings()).toEqual(["Problem", "Launch Plan"]);
+
+    await act(async () => buttonNamed("Save").click());
+    const custom = onSave.mock.calls[0][0].contentJson.content[1];
+    expect(custom.attrs).toEqual({ type: "custom_1a2b3c4d", title: "Launch Plan" });
+  });
+
+  it("doesn't offer renaming to someone who can't edit", async () => {
+    await show({ detail: viewer, prd: withCustom });
+    expect(renameButton("Rollout Plan")).toBeNull();
   });
 });
 

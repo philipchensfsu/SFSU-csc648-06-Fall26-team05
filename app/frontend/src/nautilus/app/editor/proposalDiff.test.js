@@ -63,6 +63,26 @@ describe("wordDiff", () => {
 });
 
 describe("compareDocuments", () => {
+  it("names custom sections and keeps them in their document place", () => {
+    const custom = (type, title, ...content) => ({ type: "section", attrs: { type, title }, content });
+    const before = doc(
+      section("problem", p("Students drive.")),
+      custom("custom_1a2b3c4d", "Rollout Plan", p("Pilot.")),
+      section("risks", p("Low use.")),
+    );
+    const after = doc(
+      section("problem", p("Students drive.")),
+      custom("custom_1a2b3c4d", "Rollout Plan", p("Pilot in March.")),
+      section("risks", p("Low use.")),
+    );
+    const rows = compareDocuments(before, after);
+    expect(rows.map((row) => [row.type, row.label, row.status])).toEqual([
+      ["problem", "Problem Statement", "unchanged"],
+      ["custom_1a2b3c4d", "Rollout Plan", "changed"],
+      ["risks", "Risks", "unchanged"],
+    ]);
+  });
+
   it("lists every section in the standard order with its status", () => {
     const rows = compareDocuments(
       doc(section("problem", p("Students drive.")), section("goals", p("Find a group.")), section("risks", p("Low use."))),

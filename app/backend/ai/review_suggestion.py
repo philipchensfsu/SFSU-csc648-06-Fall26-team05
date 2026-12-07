@@ -144,7 +144,10 @@ def response_schema(scope: SectionScope) -> dict:
             "sections": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": len(scope.types),
+                # No maxItems: a cap of len(scope.types) made Gemini reject the
+                # schema (400 INVALID_ARGUMENT) once a PRD had custom sections,
+                # 11 sections already. _checked_reply enforces the count and
+                # no duplicates.
                 "items": section,
             },
             "explanation": {

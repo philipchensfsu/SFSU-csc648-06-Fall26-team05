@@ -9,7 +9,7 @@ import {
 } from "./data";
 import { api } from "../../lib/api";
 import { startsInInterview } from "../nautilus/app/format";
-import { describeGenerationError, isAiUnavailable } from "../nautilus/app/editor/aiDraft";
+import { describeGenerationError, isAiUnavailable, isGenerationBlocked } from "../nautilus/app/editor/aiDraft";
 import { chatMessages, updateChatLog } from "../nautilus/app/editor/chatLog";
 import {
   acceptProposal,
@@ -550,6 +550,7 @@ function Prototype({
         startedAt,
         error: describeGenerationError(error),
         unavailable: isAiUnavailable(error),
+        blocked: isGenerationBlocked(error),
       });
     }
   }
@@ -758,6 +759,7 @@ function Prototype({
       onDraftFromAnswers={() => startFromAnswers(activePrd.id)}
       onOpen={() => go("draft")}
       onBackToAnswers={() => go("review")}
+      onOpenEditor={() => go("editor", activePrd.id)}
       onExit={() => go("dashboard", null)}
       onHome={() => showHome({ page: "dashboard" })}
     />;

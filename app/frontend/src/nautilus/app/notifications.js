@@ -82,7 +82,8 @@ export function notificationTone(type) {
 
 // The small line under the sentence: the section, if it has one, then the time.
 export function notificationMeta(item) {
-  const section = sectionLabel(item.payload?.section_type);
+  // A custom section has no standard label; its name at the time is in the payload.
+  const section = sectionLabel(item.payload?.section_type) ?? item.payload?.section_title ?? null;
   const when = formatDayTime(item.updated_at);
   return section ? `${section} · ${when}` : when;
 }

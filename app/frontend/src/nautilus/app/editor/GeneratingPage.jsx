@@ -6,6 +6,7 @@ import { FlowBar } from "../flow/FlowBar";
 import { assumptionCount, plural } from "../format";
 import { IconArrowRight, IconDoc } from "../icons";
 import { PRD_SECTIONS, QUESTIONS } from "../questions";
+import { isCustomSectionType } from "./schema";
 
 const STAGE_MS = 2600;
 
@@ -68,7 +69,7 @@ function SwimmingFish() {
 
 // "Building your PRD": shows generation running, done or failed. The app
 // owns the request (generation = { status: "running" | "done" | "failed",
-// startedAt, error, unavailable }); this page only draws it, so leaving
+// startedAt, error, unavailable, blocked }); this page only draws it, so leaving
 // and coming back never starts a second one.
 function GeneratingPage({
   prd,
@@ -78,6 +79,7 @@ function GeneratingPage({
   onDraftFromAnswers,
   onOpen,
   onBackToAnswers,
+  onOpenEditor,
   onExit,
   onHome,
 }) {
@@ -87,6 +89,11 @@ function GeneratingPage({
   const running = generation.status === "running";
   const done = generation.status === "done";
   const failed = generation.status === "failed";
+  // Refused because it would remove custom sections: only leaving makes sense.
+  const blocked = failed && Boolean(generation.blocked);
+  // "Start from my answers" saves a nine-section draft over the whole PRD, so
+  // it's never offered on a PRD with custom sections, whatever the failure.
+  const hasCustom = (prd.sections ?? []).some((section) => isCustomSectionType(section.id));
 
   useEffect(() => {
     document.title = "Nautilus — Generating PRD";
@@ -228,12 +235,17 @@ function GeneratingPage({
                 <span className="ne-gen-note">Opening automatically…</span>
               </>
             ) : null}
-            {failed && !generation.unavailable ? (
+            {blocked && onOpenEditor ? (
+              <button type="button" className="nw-btn nw-btn-primary ne-btn-48" onClick={onOpenEditor}>
+                Open the editor
+              </button>
+            ) : null}
+            {failed && !blocked && !generation.unavailable ? (
               <button type="button" className="nw-btn nw-btn-primary ne-btn-48" onClick={onRetry}>
                 Try again
               </button>
             ) : null}
-            {failed ? (
+            {failed && !blocked && !hasCustom ? (
               <button
                 type="button"
                 className={`nw-btn ${generation.unavailable ? "nw-btn-primary" : "nw-btn-secondary"} ne-btn-48`}

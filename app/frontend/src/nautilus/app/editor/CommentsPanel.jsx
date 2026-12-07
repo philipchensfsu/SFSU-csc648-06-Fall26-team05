@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api } from "../../../../lib/api";
 import { PRD_SECTIONS } from "../questions";
+import { isCustomSectionType } from "./schema";
 import { formatDay, initialsOf } from "../format";
 import DiscussionSummary from "./DiscussionSummary";
 import { IconSparkle } from "./editorIcons";
@@ -39,9 +40,21 @@ function tintOf(name) {
   return sum % 4;
 }
 
-function Comment({ comment, currentVersionId, onToggle, picked = false, pickDisabled = false, highlighted = false }) {
+function Comment({
+  comment,
+  currentVersionId,
+  sectionTitles = {},
+  onToggle,
+  picked = false,
+  pickDisabled = false,
+  highlighted = false,
+}) {
   const author = comment.author ?? {};
-  const section = SECTION_LABELS[comment.section_type];
+  // A custom section is named from the PRD; one removed since has no name here.
+  const section =
+    SECTION_LABELS[comment.section_type] ??
+    sectionTitles[comment.section_type] ??
+    (isCustomSectionType(comment.section_type) ? "Custom section" : undefined);
   // Older comments say which version they were left on, as the design's "v2".
   const olderVersion = currentVersionId && comment.version_id !== currentVersionId;
   return (
@@ -121,6 +134,7 @@ export default function CommentsPanel({
   onSuggestOptions,
   ownerView = false,
   currentVersionNo = null,
+  sectionTitles,
   onRefresh,
   userId,
   id,
@@ -359,6 +373,7 @@ export default function CommentsPanel({
         key={comment.id}
         comment={comment}
         currentVersionId={currentVersionId}
+        sectionTitles={sectionTitles}
         onToggle={picking ? () => toggle(comment.id) : undefined}
         picked={picked.has(comment.id)}
         pickDisabled={picked.size >= MAX_FEEDBACK || suggesting}

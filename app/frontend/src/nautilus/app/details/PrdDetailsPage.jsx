@@ -17,6 +17,7 @@ import HistoryList from "./HistoryList";
 import { VersionComparison, VersionReader } from "./VersionView";
 import {
   canMoveWorkStatus,
+  customTitles,
   originLabel,
   PRIORITIES,
   priorityLabel,
@@ -305,6 +306,7 @@ export default function PrdDetailsPage({ prd, view, organizationId, userId, onNa
             versions={versions}
             rounds={rounds}
             currentVersionId={currentVersion?.id ?? null}
+            sectionTitles={customTitles(detail?.content_json)}
             onView={(id) => onNavigate({ tab: "history", versionId: id })}
             onCompare={(id) => onNavigate({ tab: "history", versionId: id, compare: true })}
             onLoadMore={showOlderVersions}
@@ -430,6 +432,7 @@ function Overview({
   const ids = useId();
   const people = members ? sortMembers(members) : null;
   const latestVersions = versions.items.slice(0, 3);
+  const titles = customTitles(detail.content_json);
 
   return (
     <div className="nd-grid">
@@ -515,7 +518,10 @@ function Overview({
                     <span className="nd-mini-text">
                       {version.origin === "checkpoint" ? originLabel(version.origin) : versionAuthor(version)}
                       {version.changed_sections?.length
-                        ? ` · ${version.changed_sections.slice(0, 2).map(sectionLabel).join(", ")}${
+                        ? ` · ${version.changed_sections
+                            .slice(0, 2)
+                            .map((type) => sectionLabel(type, titles))
+                            .join(", ")}${
                             version.changed_sections.length > 2 ? ` +${version.changed_sections.length - 2}` : ""
                           }`
                         : ""}

@@ -67,6 +67,8 @@ describe("notificationMeta", () => {
   it("names the section when there is one", () => {
     expect(notificationMeta(item("comment_added", { section_type: "goals" }))).toMatch(/^Goals · /);
     expect(notificationMeta(item("approved"))).not.toContain("·");
+    const custom = { section_type: "custom_1a2b3c4d", section_title: "Rollout Plan" };
+    expect(notificationMeta(item("comment_added", custom))).toMatch(/^Rollout Plan · /);
   });
 });
 

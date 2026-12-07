@@ -197,6 +197,25 @@ the same `PUT /api/prds/{id}` goes through the S03 save. It's on in the local Co
   (`submitted`, `resubmitted: true`). Each save records one event.
 - A save that changes nothing never needs a reviewer list and never touches the review.
 
+### Custom sections
+
+A PRD may hold sections a person names, besides the nine standard ones. In the editor, **Add section** offers "Custom section…" with a name (it goes at the end; at most 20), and a custom section has **Rename** next to Edit and Remove. Both are saved with Save, like any edit.
+
+- **In the document** (`content_json`): a custom section is
+  `{ "type": "section", "attrs": { "type": "custom_1a2b3c4d", "title": "Rollout Plan" }, "content": [ … ] }`.
+  - `attrs.type` is `custom_` plus 8 random lowercase hex digits, made once when the section is added and never
+    changed, so comments stay attached when it's renamed. `attrs.title` is its name: 1–80 characters, one line, no
+    leading or trailing spaces. Only custom sections have a title; standard ones leave it out (or `null`).
+  - They can go anywhere among the standard sections, which keep the standard order. At most 20 per PRD; each
+    type at most once.
+  - A save with a bad custom section is a 422 like any invalid document. `content_text` labels it with its title.
+- **Comments and review decisions** (`POST /api/prds/{id}/comments`, `PUT …/reviews/{round_id}/decision`):
+  `section_type` may also be a custom section's type, if that section is in the version you're commenting on
+  (otherwise 422 `validation_error`). Comments on a section that was later removed stay readable.
+- **Events and notifications:** `comment_added`, `mentioned` and `changes_requested` payloads add
+  `section_title` (the custom section's name at the time) when `section_type` is a custom one. Show it instead of
+  the type.
+
 ### Version history (S04)
 
 Read-only history of a PRD's saves. Every save that changes the title, description or document keeps a
@@ -1054,30 +1073,7 @@ Nautilus.
 
 Not on `develop` yet. Shapes can still change in review; each PR updates its entry here.
 
-### Custom sections (PR: custom sections backend)
-
-A PRD may hold sections a person names, besides the nine standard ones. The editor UI for them comes in a later PR.
-
-- **In the document** (`content_json`): a custom section is
-  `{ "type": "section", "attrs": { "type": "custom_1a2b3c4d", "title": "Rollout Plan" }, "content": [ … ] }`.
-  - `attrs.type` is `custom_` plus 8 random lowercase hex digits, made once when the section is added and never
-    changed, so comments stay attached when it's renamed. `attrs.title` is its name: 1–80 characters, one line, no
-    leading or trailing spaces. Only custom sections have a title; standard ones leave it out (or `null`).
-  - They can go anywhere among the standard sections, which keep the standard order. At most 20 per PRD; each
-    type at most once.
-  - A save with a bad custom section is a 422 like any invalid document. `content_text` labels it with its title.
-- **Comments and review decisions** (`POST /api/prds/{id}/comments`, `PUT …/reviews/{round_id}/decision`):
-  `section_type` may also be a custom section's type, if that section is in the version you're commenting on
-  (otherwise 422 `validation_error`). Comments on a section that was later removed stay readable.
-- **Events and notifications:** `comment_added`, `mentioned` and `changes_requested` payloads add
-  `section_title` (the custom section's name at the time) when `section_type` is a custom one. Show it instead of
-  the type.
-- **AI** (PR: AI custom sections): AI revisions, review suggestions, alternatives and `/ai-edit` may change the
-  content of custom sections the PRD already has, and keep their key, title and position. The AI never adds,
-  removes, renames or reorders a section (standard or custom), so a removed section isn't brought back. Generate
-  is refused on a PRD with custom sections (409 `custom_sections_present`). The discussion summary can point a
-  requested change at a custom section and returns `section_title`. A PRD with no sections is 422 `no_sections`
-  for the AI editing routes.
+None right now.
 
 ## Changes from the integration guide
 
