@@ -5,6 +5,11 @@ import { SECTION_TYPES } from "./schema";
 
 const SECTION_LABELS = Object.fromEntries(SECTION_TYPES);
 
+// A custom section's name in `document`, or undefined.
+function customTitle(document, type) {
+  return document?.content?.find((section) => section?.attrs?.type === type)?.attrs?.title ?? undefined;
+}
+
 // Feature 09: two ways to address the same review comments, from one AI
 // request. The person reads each option's approach and trade-offs, opens one
 // to see the sections it changes, then applies it, asks for adjustments, or
@@ -144,7 +149,7 @@ export default function ProposalOptions({
                     <ul className="no-chips" aria-label="Sections it changes">
                       {option.sectionTypes.map((type) => (
                         <li key={type} className="no-chip">
-                          {SECTION_LABELS[type] ?? type}
+                          {SECTION_LABELS[type] ?? customTitle(option.proposedDocument, type) ?? type}
                         </li>
                       ))}
                     </ul>

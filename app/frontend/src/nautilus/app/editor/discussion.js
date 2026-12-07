@@ -24,7 +24,10 @@ export function summaryGroups(summary) {
       id: "changes",
       title: "Requested changes",
       items: (summary?.requested_changes ?? []).map((item) => ({
-        heading: SECTION_LABELS[item.section_type] ?? "Whole PRD",
+        heading:
+          item.section_type == null
+            ? "Whole PRD"
+            : (SECTION_LABELS[item.section_type] ?? item.section_title ?? item.section_type),
         text: item.change,
         commentIds: item.comment_ids,
       })),

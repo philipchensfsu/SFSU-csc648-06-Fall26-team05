@@ -6,8 +6,20 @@ import { PRD_SECTIONS } from "../questions.js";
 const SECTION_LABELS = Object.fromEntries(PRD_SECTIONS.map((section) => [section.id, section.label]));
 
 // "Goals, Success metrics" style labels for a version's changed_sections.
-export function sectionLabel(type) {
-  return SECTION_LABELS[type] ?? type;
+// `titles` names custom sections (customTitles); one it doesn't know, such
+// as a custom section removed since, shows as "Custom section".
+export function sectionLabel(type, titles = {}) {
+  return SECTION_LABELS[type] ?? titles[type] ?? (/^custom_[0-9a-f]{8}$/.test(type) ? "Custom section" : type);
+}
+
+// The names of a v2 document's custom sections, by key.
+export function customTitles(document) {
+  const titles = {};
+  for (const section of Array.isArray(document?.content) ? document.content : []) {
+    const { type, title } = section?.attrs ?? {};
+    if (typeof type === "string" && typeof title === "string") titles[type] = title;
+  }
+  return titles;
 }
 
 // The tag a version shows next to who saved it. A plain edit shows none.

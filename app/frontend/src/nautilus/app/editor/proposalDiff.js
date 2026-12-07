@@ -194,13 +194,26 @@ function sectionsByType(document) {
 export function compareDocuments(currentDocument, proposedDocument) {
   const current = sectionsByType(currentDocument);
   const proposed = sectionsByType(proposedDocument);
-  const types = [...new Set([...current.keys(), ...proposed.keys()])].sort(
-    (x, y) => (ORDER.indexOf(x) + 1 || ORDER.length + 1) - (ORDER.indexOf(y) + 1 || ORDER.length + 1),
-  );
+  const rank = new Map();
+  for (const sections of [current, proposed]) {
+    // A custom section (or anything else outside the standard nine) sorts
+    // just after the standard section before it in its document, in its
+    // document order; the proposal's position wins.
+    let previous = -1;
+    [...sections.keys()].forEach((type, index) => {
+      const standard = ORDER.indexOf(type);
+      if (standard !== -1) previous = standard;
+      rank.set(type, standard !== -1 ? [standard, 0, 0] : [previous, 1, index]);
+    });
+  }
+  const types = [...rank.keys()].sort((x, y) => {
+    const [a, b] = [rank.get(x), rank.get(y)];
+    return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  });
   return types.map((type) => {
     const before = current.get(type);
     const after = proposed.get(type);
-    const label = LABELS[type] ?? type;
+    const label = LABELS[type] ?? after?.attrs?.title ?? before?.attrs?.title ?? type;
     if (!after) {
       const text = sectionText(before);
       return { type, label, status: "removed", current: text ? [{ text, changed: true }] : [], proposed: null };
